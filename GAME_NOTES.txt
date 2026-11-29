@@ -1,8 +1,17 @@
-STORE 3008 - PROTOTYPE v21 + Verde intro (Godot 4.3+)
+STORE 3008 - PROTOTYPE v21 FIXED + Verde intro (Godot 4.3+)
 
-This is v21 again (v22 / v23 with the main menu, save and load are dropped). Differences from plain v21:
+THE BUG (why Build menu / Grab / Dismantle / Eat / prompt did nothing in v21, v22, v23):
+  build_system.gd _frames_near (the quarter_floor branch added in v21) had  for sz in [-1.0, 1.0]:  inside a function that
+  already had  var sz: Vector3 .  Godot 4 does not allow a loop variable with the same name as a variable already
+  declared in the function, so the whole build_system.gd script failed to compile. The builder was then an empty node:
+  main.gd's _process / _physics_process hit an error every frame on builder.active / builder.status(), so the Build menu,
+  the aim prompt and the Grab / Dismantle / Use buttons never updated, while things that do not touch the builder
+  (walking, Run, Jump, opening the Bag) kept working. The GitHub build still went green because exporting does not
+  fail on a script that does not compile. Fix: the loop variables are now qx / qz.
+
+This is v21 with that fix (v22 / v23 with the main menu, save and load are dropped):
 - "created by Verde" intro: splash.png is the Godot boot splash (project.godot boot_splash/*) AND main.gd _show_intro keeps it on screen
-  for 3 seconds (fade in 0.5, hold 2, fade out 0.5) before the name screen. Make a new splash.png to change the picture / text.
+  for 3 seconds (fade in 0.5, hold 2, fade out 0.5) before the name screen.
 - The name screen is unchanged from v21: asked on the very first launch, then remembered on the device.
 - No main menu, no Save button, no save / load.
 

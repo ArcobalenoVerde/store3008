@@ -259,9 +259,9 @@ func _frames_near(p: Vector3) -> Array:
         if pc == "floor" or pc == "ceiling" or pc == "stairs":
             out.append(Transform3D(b, c))
         elif pc == "quarter_floor":
-            for sx in [-1.0, 1.0]:
-                for sz in [-1.0, 1.0]:
-                    out.append(Transform3D(b, c + b * Vector3(sx, 0, sz)))
+            for qx in [-1.0, 1.0]:
+                for qz in [-1.0, 1.0]:
+                    out.append(Transform3D(b, c + b * Vector3(qx, 0, qz)))
         elif pc == "narrow_stairs":
             out.append(Transform3D(b, c + b * Vector3(1.0, 0, 0)))
             out.append(Transform3D(b, c + b * Vector3(-1.0, 0, 0)))
