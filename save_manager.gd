@@ -20,6 +20,27 @@ static func load_player_name() -> String:
         return str(cf.get_value("player", "name", "")).strip_edges()
     return ""
 
+# Low graphics (on by default, so it runs smoothly on mid-range phones). Saved in profile.cfg.
+# Static, so every script can read SAVE.low_graphics after load_low_graphics() has been called once.
+static var low_graphics := true
+static var _gfx_loaded := false
+
+static func load_low_graphics() -> bool:
+    if not _gfx_loaded:
+        var cf = ConfigFile.new()
+        if cf.load(PROFILE) == OK:
+            low_graphics = bool(cf.get_value("graphics", "low", true))
+        _gfx_loaded = true
+    return low_graphics
+
+static func set_low_graphics(v: bool) -> void:
+    low_graphics = v
+    _gfx_loaded = true
+    var cf = ConfigFile.new()
+    cf.load(PROFILE)   # keep anything else that is in there
+    cf.set_value("graphics", "low", v)
+    cf.save(PROFILE)
+
 static func save_player_name(n: String) -> void:
     var cf = ConfigFile.new()
     cf.load(PROFILE)   # keep anything else that is in there

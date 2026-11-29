@@ -201,8 +201,19 @@ func _show_main(message: String = "") -> void:
     lb.disabled = saves.is_empty()
     lb.pressed.connect(_show_saves)
     box.add_child(lb)
+    var gb = _green_btn("", 440, 56)
+    gb.text = _gfx_text()
+    gb.pressed.connect(_toggle_gfx.bind(gb))
+    box.add_child(gb)
     if message != "":
         box.add_child(_label(message, 22, WARN))
+
+func _toggle_gfx(b: Button) -> void:
+    SAVE.set_low_graphics(not SAVE.load_low_graphics())
+    b.text = _gfx_text()
+
+func _gfx_text() -> String:
+    return "Graphics: LOW (smoother)" if SAVE.load_low_graphics() else "Graphics: NORMAL"
 
 func _continue() -> void:
     var saves: Array = SAVE.list_saves()

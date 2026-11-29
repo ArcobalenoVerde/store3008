@@ -114,7 +114,7 @@ func _park(e) -> void:
 
 func _update_employee(e, delta: float) -> void:
     var state = str(e.get_meta("state", "parked"))
-    var loaded: bool = store.chunks.has(store._chunk_of(e.global_position))
+    var loaded: bool = store.chunk_ready(e.global_position)
     if state == "parked":
         if loaded:
             e.set_meta("state", "settling")   # the chunk just loaded: give its furniture a moment to exist
@@ -159,7 +159,7 @@ func _free_up(e) -> void:
 
 # Is there floor at ground level here with room for a standing employee?
 func _spot_free(p: Vector3) -> bool:
-    if not store.chunks.has(store._chunk_of(p)):
+    if not store.chunk_ready(p):
         return false
     var space = get_world_3d().direct_space_state
     var rq = PhysicsRayQueryParameters3D.create(Vector3(p.x, 3.0, p.z), Vector3(p.x, -1.0, p.z))

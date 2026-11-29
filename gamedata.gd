@@ -1450,6 +1450,7 @@ static func _setup_lamp(body: StaticBody3D) -> void:
     var shade = glow_mesh(Vector3(0.4, 0.25, 0.4), Vector3(0, 0.68, 0), Color(0.95, 0.85, 0.6), Color(1.0, 0.85, 0.55), 1.4)
     body.add_child(shade)
     var l = OmniLight3D.new()
+    l.add_to_group("cull_lights")   # world_gen.gd keeps only the nearest few of these on in Low graphics
     l.position = Vector3(0, 0.6, 0)
     l.omni_range = 6.0
     l.light_energy = 0.8
@@ -1466,6 +1467,7 @@ static func _setup_tv(body: StaticBody3D) -> void:
     var screen = glow_mesh(Vector3(1.2, 0.6, 0.05), Vector3(0, 0.25, 0), BLACK, Color(0.45, 0.65, 1.0), 1.6)
     body.add_child(screen)
     var l = OmniLight3D.new()
+    l.add_to_group("cull_lights")   # world_gen.gd keeps only the nearest few of these on in Low graphics
     l.position = Vector3(0, 0.25, 0.7)
     l.omni_range = 4.5
     l.light_energy = 0.6
@@ -1499,6 +1501,7 @@ static func _setup_glow(body: StaticBody3D, g_size: Vector3, g_pos: Vector3, g_c
     var g = glow_mesh(g_size, g_pos, g_col, emit, g_energy)
     body.add_child(g)
     var l = OmniLight3D.new()
+    l.add_to_group("cull_lights")   # world_gen.gd keeps only the nearest few of these on in Low graphics
     l.position = l_pos
     l.omni_range = l_range
     l.light_energy = l_energy

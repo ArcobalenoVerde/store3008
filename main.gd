@@ -63,7 +63,19 @@ var plant_t = 0.0
 var save_btn: Button          # top right: save the game and go back to the main menu
 var save_dialog: Control      # "Save and go back to the main menu?" (pauses the game while it is open)
 
+const LOW_RENDER_SCALE := 0.7   # Low graphics: the 3D picture is drawn at 70% size and stretched (the buttons and text stay sharp)
+const LOW_FPS_CAP := 60         # Low graphics: no more than 60 frames a second (a 120 Hz phone runs cooler and smoother)
+
+# Low graphics: smaller 3D picture and a frame cap. Chunk loading, lights and far furniture are handled in world_gen.gd.
+func _apply_graphics() -> void:
+    var low: bool = SAVE.load_low_graphics()
+    var vp = get_viewport()
+    vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+    vp.scaling_3d_scale = LOW_RENDER_SCALE if low else 1.0
+    Engine.max_fps = LOW_FPS_CAP if low else 0
+
 func _ready() -> void:
+    _apply_graphics()
     _make_world()
     _make_player()
     _make_builder()
@@ -283,6 +295,12 @@ func _make_save_ui(layer: CanvasLayer) -> void:
     row.add_child(_green_btn("Cancel", 200, 76, _close_save_dialog))
     row.add_child(_green_btn("Save & Exit", 260, 76, _save_and_exit))
 
+func _on_hunt_started() -> void:
+    if hunt.swarm:
+        _toast("BLOOD NIGHT! Week %d: %d employees are hunting you!" % [clock.week(), hunt.count_now()])
+    else:
+        _toast("Night falls: employees chase you if they see you.")
+
 func _make_hunt() -> void:
     hunt = Node3D.new()
     hunt.set_script(load("res://hunt.gd"))
@@ -290,11 +308,7 @@ func _make_hunt() -> void:
     hunt.player = player
     hunt.stats = stats
     add_child(hunt)
-    hunt.hunt_started.connect(func():
-        if hunt.swarm:
-            _toast("BLOOD NIGHT! Week %d: %d employees are hunting you!" % [clock.week(), hunt.count_now()])
-        else:
-            _toast("Night falls: employees chase you if they see you."))
+    hunt.hunt_started.connect(_on_hunt_started)
     hunt.hunt_ended.connect(func(): _toast("The employees went back to work."))
 
 func _make_store() -> void:

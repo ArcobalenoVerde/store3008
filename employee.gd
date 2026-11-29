@@ -17,6 +17,9 @@ extends CharacterBody3D
 # and obstacle checks run 10 times a second instead of every frame.
 
 const GD := preload("res://gamedata.gd")
+const SAVE := preload("res://save_manager.gd")
+const FAR_DIST := 30.0         # Low graphics: an employee further than this from you checks for obstacles less often
+const FAR_STEER_EVERY := 0.3
 const WALK := 4.6              # slower than your sprint (6.5), faster than your walk (4.0)
 const WANDER := 1.4           # slow stroll when not chasing
 const TURN := 8.0
@@ -221,10 +224,13 @@ func _physics_process(delta: float) -> void:
             wander_dir = Vector3.ZERO if randf() < 0.3 else Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
         want = wander_dir
 
+    var gap = STEER_EVERY
+    if SAVE.low_graphics and dist > FAR_DIST:
+        gap = FAR_STEER_EVERY
     steer_t -= delta
     if steer_t <= 0.0:
-        steer_t = STEER_EVERY
-        dir = _steer(want, STEER_EVERY)
+        steer_t = gap
+        dir = _steer(want, gap)
         if chasing and want != Vector3.ZERO:
             _try_door(want)
 

@@ -7,6 +7,7 @@ extends Node3D
 
 const GD := preload("res://gamedata.gd")
 const FARM := preload("res://farming.gd")
+const SAVE := preload("res://save_manager.gd")
 const MAP_RADIUS := 40       # the map is (2*MAP_RADIUS+1)^2 chunks: 40 = 81x81 chunks = 1944 x 1944 m (about 2 km square)
 const NEW_MAP_ON_DEATH := true   # dying starts a new run: a different random map
 const WALL_COLOR := Color(0.1, 0.1, 0.12)
@@ -14,6 +15,12 @@ const CHUNK := 24.0          # chunk edge in metres
 const SLOT := 12.0           # each chunk holds 2x2 furniture sets
 const LOAD_RADIUS := 2       # chunks kept around the player (2 = 5x5 chunks)
 const UNLOAD_RADIUS := 3
+# Low graphics (see save_manager.gd): at most this many lamp / TV / lantern lights are on at once (the nearest ones),
+# none further than LIGHT_FAR metres, and small furniture further than FAR_DRAW metres is not drawn (the fog hides it anyway).
+const MAX_LIGHTS_LOW := 6
+const LIGHT_FAR := 30.0
+const LIGHT_SCAN := 0.4
+const FAR_DRAW := 42.0
 const EMPTY_CHANCE := 0.12   # chance a slot is left bare
 # Circles [x, z, radius] with no random sets. Empty: there is no spawn point any more.
 const KEEP_OUT := []
@@ -218,6 +225,8 @@ var decor = {}   # furniture uid -> Array of food items the player put down on i
 var decor_n = 0
 var day = 1      # set by main.gd every morning; cafeteria food ids depend on it
 var queue: Array = []
+var building := false      # a chunk is being built right now, a bit each frame (see _build_chunk)
+var light_t := 0.0
 var center_chunk = Vector2i(1000000, 1000000)
 var floor_mat: StandardMaterial3D
 var floor_mesh = PlaneMesh.new()
@@ -268,10 +277,51 @@ func _process(_d: float) -> void:
     if c != center_chunk:
         center_chunk = c
         _update_streaming(false)
-    if not queue.is_empty():
+    _update_lights(_d)
+    # New chunks are built a little each frame (one furniture set per frame) so walking never hitches.
+    if not queue.is_empty() and not building:
         var n: Vector2i = queue.pop_front()
         if not chunks.has(n):
-            _build_chunk(n)
+            building = true
+            await _build_chunk(n, true)
+            building = false
+
+# A chunk counts as ready once all of its furniture has been built (employees only wake up in ready chunks).
+func chunk_ready(p: Vector3) -> bool:
+    var r = chunks.get(_chunk_of(p))
+    return r != null and bool(r.get_meta("built", false))
+
+# Lamps, TVs and lanterns each carry a real light. Low graphics keeps only the nearest few on.
+func _update_lights(delta: float) -> void:
+    light_t -= delta
+    if light_t > 0.0 or player == null:
+        return
+    light_t = LIGHT_SCAN
+    var low: bool = SAVE.low_graphics
+    var pp: Vector3 = player.global_position
+    var cand: Array = []
+    for l in get_tree().get_nodes_in_group("cull_lights"):
+        if not is_instance_valid(l) or not l.is_inside_tree():
+            continue
+        var b = l.get_parent()
+        if b == null or not bool(b.get_meta("on", true)):
+            l.visible = false      # the lamp / TV is switched off
+            continue
+        if not low:
+            l.visible = true
+            continue
+        cand.append([l.global_position.distance_squared_to(pp), l])
+    if not low:
+        return
+    cand.sort_custom(func(a, b): return a[0] < b[0])
+    for i in cand.size():
+        cand[i][1].visible = i < MAX_LIGHTS_LOW and cand[i][0] < LIGHT_FAR * LIGHT_FAR
+
+# Low graphics: small furniture beyond FAR_DRAW metres is not drawn. Big pieces (floors, platforms, walls) always are.
+func _cull_far(root: Node) -> void:
+    for m in root.find_children("*", "MeshInstance3D", true, false):
+        if m.mesh != null and m.get_aabb().size.length() < 6.0:
+            m.visibility_range_end = FAR_DRAW
 
 # Jump somewhere else: make the chunks around `pos` right now so there is a floor to land on.
 func load_around(pos: Vector3) -> void:
@@ -423,7 +473,9 @@ func _floor_mat() -> StandardMaterial3D:
         floor_mat.albedo_color = Color(0.82, 0.82, 0.8)
     return floor_mat
 
-func _build_chunk(c: Vector2i) -> void:
+# slow = true: build one furniture set per frame instead of the whole chunk at once (the chunk stays "not built"
+# until the last set is in). slow = false builds it all in this one call (first load, teleports).
+func _build_chunk(c: Vector2i, slow: bool = false) -> void:
     var root = Node3D.new()
     root.position = Vector3(c.x * CHUNK, 0.0, c.y * CHUNK)
     add_child(root)
@@ -450,6 +502,7 @@ func _build_chunk(c: Vector2i) -> void:
         wh.chunk = c
         wh.east_edge = (c.x == WAREHOUSE_RADIUS)
         root.add_child(wh)
+        root.set_meta("built", true)
         return
 
     if is_cafeteria(c):
@@ -458,6 +511,7 @@ func _build_chunk(c: Vector2i) -> void:
         cafe.chunk = c
         cafe.turns = posmod(hash(Vector2i(c.x + 7, c.y * 3 + world_seed)), 4)
         root.add_child(cafe)
+        root.set_meta("built", true)
         return
 
     var rng = RandomNumberGenerator.new()
@@ -499,6 +553,13 @@ func _build_chunk(c: Vector2i) -> void:
                 body.set_meta("uid", uid)
                 _decorate(body, piece, zone, uid)
                 root.add_child(body)
+            if slow:
+                await get_tree().process_frame
+                if not is_instance_valid(root) or chunks.get(c) != root:
+                    return      # the chunk was dropped (you walked away, died or loaded a save) while it was being built
+    root.set_meta("built", true)
+    if SAVE.low_graphics:
+        _cull_far(root)
 
 # Chunks on the rim of the map get a tall wall on the outer side, so you can't leave the map.
 func _edge_walls(root: Node3D, c: Vector2i) -> void:

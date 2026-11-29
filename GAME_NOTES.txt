@@ -370,3 +370,14 @@ PC keys: WASD, mouse, Shift, Space, Esc frees mouse. B build, Q next, R rotate, 
   countdown "Blood Night in 2 days: 14 employees"). It plays its own music, sounds/blood_night.mp3 (Blood Night Theme), which LOOPS like the other
   music (stream loop + restart when it ends) until the morning. Normal nights still play hunt_start (Night Theme). If blood_night is missing,
   hunt_start plays on Blood Night.
+
+- LOW GRAPHICS (v24, for mid-range phones such as the Redmi Note 13): ON BY DEFAULT. Switch it on the main menu ("Graphics: LOW (smoother) / NORMAL"); it is
+  saved in profile.cfg and applies when a game starts. What it does:
+  * 3D picture drawn at 70% size and stretched (main.gd LOW_RENDER_SCALE); menus and HUD stay sharp. Frame cap 60 (LOW_FPS_CAP).
+  * Only the nearest 6 lamp / TV / lantern lights are on at once, none further than 30 m (world_gen.gd MAX_LIGHTS_LOW, LIGHT_FAR). Switched-off
+    ones stay off. The cafeteria's own lights are unchanged.
+  * Small furniture further than 42 m is not drawn (FAR_DRAW). Floors, platforms and walls always are; the fog hides the rest.
+  * Employees more than 30 m away check for obstacles 3x less often (employee.gd FAR_DIST, FAR_STEER_EVERY).
+  Always on (both settings): new chunks are built ONE FURNITURE SET PER FRAME instead of a whole chunk in one frame (no more hitch when you walk
+  into new areas). A chunk is "built" (chunk_ready) only when its last set is in; employees only wake up in built chunks.
+  Normal graphics = the old behaviour plus the gradual chunk building. Not measured on a device: tune the constants above if it is still slow.
