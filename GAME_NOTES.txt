@@ -1,19 +1,40 @@
-STORE 3008 - PROTOTYPE v21 FIXED + Verde intro (Godot 4.3+)
+STORE 3008 - PROTOTYPE v22 FIXED (Godot 4.3+)
 
-THE BUG (why Build menu / Grab / Dismantle / Eat / prompt did nothing in v21, v22, v23):
-  build_system.gd _frames_near (the quarter_floor branch added in v21) had  for sz in [-1.0, 1.0]:  inside a function that
-  already had  var sz: Vector3 .  Godot 4 does not allow a loop variable with the same name as a variable already
-  declared in the function, so the whole build_system.gd script failed to compile. The builder was then an empty node:
-  main.gd's _process / _physics_process hit an error every frame on builder.active / builder.status(), so the Build menu,
-  the aim prompt and the Grab / Dismantle / Use buttons never updated, while things that do not touch the builder
-  (walking, Run, Jump, opening the Bag) kept working. The GitHub build still went green because exporting does not
-  fail on a script that does not compile. Fix: the loop variables are now qx / qz.
+Changes on top of v22:
+- build_system.gd _frames_near: quarter_floor loop variables renamed qx / qz (sx / sz clashed with  var sz  and the script did not compile, so Build / Grab / Dismantle / Eat did nothing).
+- Dismantling now shows ONE notification: the card top right, in green (the old red message in the middle is gone). The card also carries the learn progress / food / plant info.
+- UI overlap fixes (1280x720 layout): the day / compass block is narrower (480) so it clears the HUD on the left and the Bag / Markers panel on the right; the HUD text is smaller, wraps inside the left column and the health / hunger / thirst / sleep bars sit right under it; the red message moved under the compass (it was on top of it) and wraps; the aim prompt wraps and is narrower; the green dismantle card has a fixed width, and drops below the compass while the Bag or Markers panel is open.
+- "created by Verde" intro is back: menu.gd _show_intro shows splash.png for 3 seconds (fade in 0.5, hold 2, fade out 0.5) before the name screen / main menu.
 
-This is v21 with that fix (v22 / v23 with the main menu, save and load are dropped):
-- "created by Verde" intro: splash.png is the Godot boot splash (project.godot boot_splash/*) AND main.gd _show_intro keeps it on screen
-  for 3 seconds (fade in 0.5, hold 2, fade out 0.5) before the name screen.
-- The name screen is unchanged from v21: asked on the very first launch, then remembered on the device.
-- No main menu, no Save button, no save / load.
+STORE 3008 - PROTOTYPE v22 (Godot 4.3+)
+
+NEW FILES: menu.gd, menu.tscn (the main menu, now the main scene) and save_manager.gd (save files). Copy them in with the rest.
+project.godot: run/main_scene is now res://menu.tscn (main.tscn is still the game itself).
+
+NEW IN v22
+- MAIN MENU (menu.gd): the first screen. Continue (loads the save, greyed out when there is none), New Game, Load Save.
+  Load Save lists every save (name, week / day, date and time) with Load and Delete (Delete asks twice: the first tap turns it into "Sure?").
+- INTRO (Godot boot splash): splash.png (1280 x 720, black, the Verde picture in the centre and "created by Verde" under it) is set
+  in project.godot as boot_splash/image with a black boot_splash/bg_color. To change the text or picture, make a new splash.png.
+- MENU LOOK: blue background with a yellow oval "STORE 3008" logo and yellow buttons with blue text (menu.gd: BLUE, YELLOW, _logo()).
+  The in-game HUD keeps its green look. Tune the colours at the top of menu.gd.
+- NAME: asked EVERY time you pick New Game (menu.gd _show_name, pre-filled with the last name). The name screen inside the
+  mall is gone (main.gd _ask_name was removed). A loaded save brings back the name it was saved with.
+- ONE SAVE ONLY: New Game deletes the existing save (it says so on the name screen); saving always overwrites the single file
+  (save_manager.gd new_id is always "save"). Load Save therefore lists at most one save.
+- SAVE (SAVE button top right, F5 on PC): asks "Save the game and go back to the main menu?" (the game is paused while it asks),
+  then writes the save and returns to the main menu. A New Game gets its own save file the first time you save; saving again
+  overwrites that same file (there is only one save).
+- WHAT IS SAVED (main.gd _make_save / _apply_save): where you stand and look; health, hunger, thirst, sleep; bag, seeds, materials, furniture
+  in hand, what you know how to build and the dismantle counters; the day / week / time of day; markers; the mall (its seed plus everything
+  you changed: furniture grabbed, lamps / TVs / fridges switched, plants, food put down on mall furniture); and everything you built or
+  placed (position, doors open / locked, lamps on, fridges open, plants growing, food standing on them).
+  Sitting or lying down is saved as standing where you were before you sat / lay down; sleeping is not saved (you wake up).
+  NOT saved: where the employees are (they are scattered again on load, like on a new game).
+- FILES: user://saves/<id>.sav (Godot variants: a small header for the menu, then the game). On Android that is inside the app's
+  private data. Uninstalling the app deletes the saves. Code: save_manager.gd; to_save / from_save in stats.gd, world_gen.gd, build_system.gd.
+- There were no saves before v22, so there is nothing old to convert.
+- Not tested in the Godot editor here (no Godot in my sandbox): if something fails to parse, send me the error line.
 
 STORE 3008 - PROTOTYPE v21 (Godot 4.3+)
 

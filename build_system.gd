@@ -401,6 +401,75 @@ func clear_all() -> void:
             placed[k].queue_free()
     placed.clear()
 
+# ---- saving (save_manager.gd): every piece you built or placed, with its switch / door / plant state
+# and the food standing on it ----
+func to_save() -> Array:
+    var out: Array = []
+    for k in placed:
+        var b = placed[k]
+        if not is_instance_valid(b):
+            continue
+        var e = {"piece": str(b.get_meta("piece")), "key": str(k), "xform": b.global_transform}
+        for m in ["on", "open", "locked", "angle"]:
+            if b.has_meta(m):
+                e[m] = b.get_meta(m)
+        if b.has_meta("plants"):
+            e["plants"] = FARM.state_of(b)
+        var items: Array = []
+        _collect_items(b, b, items)
+        e["items"] = items
+        out.append(e)
+    return out
+
+func _collect_items(root: Node, node: Node, out: Array) -> void:
+    for ch in node.get_children():
+        if ch.has_meta("item"):
+            var n3 = ch as Node3D
+            if n3 != null:
+                out.append({"item": str(n3.get_meta("item")), "pos": n3.position, "yaw": n3.rotation.y, "c": n3.get_parent() != root})
+        elif ch.get_child_count() > 0:
+            _collect_items(root, ch, out)
+
+func from_save(arr: Array) -> void:
+    clear_all()
+    for e in arr:
+        var piece = str(e.get("piece", ""))
+        if not GD.SIZE.has(piece):
+            continue   # a piece this version does not have
+        var key = str(e["key"])
+        var body = GD.make_piece(piece)
+        body.set_meta("key", key)
+        body.set_meta("piece", piece)
+        add_child(body)
+        body.global_transform = e["xform"]
+        placed[key] = body
+        for it in e.get("items", []):
+            if not GD.FOOD.has(str(it["item"])):
+                continue
+            var parent: Node = body
+            if bool(it["c"]):
+                parent = body.get_node_or_null("Contents")
+                if parent == null:
+                    continue
+            var f = GD.make_food(str(it["item"]))
+            parent.add_child(f)
+            f.position = it["pos"]
+            f.rotation.y = float(it["yaw"])
+        match str(body.get_meta("interact", "")):
+            "power":
+                if e.has("on"):
+                    GD.set_power(body, bool(e["on"]))
+            "fridge":
+                GD.set_fridge_open(body, bool(e.get("open", false)), false)
+            "door":
+                GD.set_door_angle(body, float(e.get("angle", 0.0)))
+                body.set_meta("open", bool(e.get("open", false)))
+                if bool(e.get("locked", false)):
+                    body.set_meta("locked", true)
+                    GD._lock_light(body, true)
+        if e.has("plants"):
+            FARM.load_state(body, e["plants"])
+
 func forget(node: Node) -> void:
     if node.has_meta("key"):
         placed.erase(node.get_meta("key"))

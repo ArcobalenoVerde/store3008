@@ -9,6 +9,7 @@ const SLOT := preload("res://bag_slot.gd")
 const STATS := preload("res://stats.gd")
 const MS := preload("res://marker_shapes.gd")
 const MTILE := preload("res://marker_tile.gd")
+const SAVE := preload("res://save_manager.gd")
 const BAG_SLOT := 60.0   # size of one square in the bag grid
 const GREEN := Color(0.2, 1.0, 0.5)   # build bar colour (Fallout 4 style)
 
@@ -59,6 +60,8 @@ var cur_hint = ""
 var looked = null
 var sleep_origin = Vector3.ZERO
 var plant_t = 0.0
+var save_btn: Button          # top right: save the game and go back to the main menu
+var save_dialog: Control      # "Save and go back to the main menu?" (pauses the game while it is open)
 
 func _ready() -> void:
     _make_world()
@@ -72,9 +75,21 @@ func _ready() -> void:
     _make_decor()
     _make_ui()
     _refresh_bag()
-    _ask_name()
-    _show_intro()
-    await _respawn_random()   # no spawn point: you start somewhere random too
+    # The name is asked once, on the menu screen (menu.gd); a loaded save brings its own name along.
+    stats.player_name = SAVE.load_player_name()
+    if stats.player_name == "":
+        stats.player_name = "Survivor"
+    var data: Dictionary = SAVE.pending_data
+    var loading = SAVE.pending_mode == "load" and not data.is_empty()
+    SAVE.pending_mode = ""
+    SAVE.pending_data = {}
+    if not loading:
+        SAVE.current_id = ""   # a new game has no save file until you save it
+    FARM.world_time = 0.0
+    if loading:
+        await _apply_save(data)
+    else:
+        await _respawn_random()   # no spawn point: you start somewhere random too
     hunt.scatter()            # the employees are placed around the whole map, away from you
 
 func _make_world() -> void:
@@ -148,90 +163,125 @@ func _make_stats() -> void:
     builder.stats = stats
     stats.bag_changed.connect(builder.refresh)
 
-const PROFILE := "user://profile.cfg"
+# ---------------- saving and loading (save_manager.gd, menu.gd) ----------------
 
-# The "created by Verde" picture (splash.png) on black for 3 seconds (0.5 fade in, 2 hold, 0.5 fade out) when the game opens,
-# before the name screen. The game builds itself behind it. Change the times in the three tween lines.
-func _show_intro() -> void:
-    var tex = load("res://splash.png")
-    if tex == null:
-        return
-    var layer = CanvasLayer.new()
-    layer.layer = 30
-    layer.process_mode = Node.PROCESS_MODE_ALWAYS
-    add_child(layer)
-    var black = ColorRect.new()
-    black.color = Color(0, 0, 0)
-    layer.add_child(black)
-    _place(black, 0, 0, 1, 1, 0, 0, 0, 0)
-    var pic = TextureRect.new()
-    pic.texture = tex
-    pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    pic.modulate.a = 0.0
-    black.add_child(pic)
-    _place(pic, 0, 0, 1, 1, 0, 0, 0, 0)
-    var tw = black.create_tween()
-    tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-    tw.tween_property(pic, "modulate:a", 1.0, 0.5)
-    tw.tween_interval(2.0)
-    tw.tween_property(black, "modulate:a", 0.0, 0.5)
-    tw.tween_callback(layer.queue_free)
+# Everything that makes up the running game. The mall is rebuilt from its seed (store.to_save).
+func _make_save() -> Dictionary:
+    var pos: Vector3 = player.global_position
+    var pitch = 0.0
+    if player.pose != "" or player.busy:
+        pos = player.pose_return   # sitting or lying: you get up again where you were standing
+    else:
+        pitch = player.cam.rotation.x
+    return {
+        "version": SAVE.VERSION,
+        "player": {"pos": pos, "yaw": player.rotation.y, "pitch": pitch},
+        "stats": stats.to_save(),
+        "clock": {"day": clock.day, "t": clock.t, "night": clock.is_night},
+        "world_time": FARM.world_time,
+        "world": store.to_save(),
+        "built": builder.to_save(),
+        "markers": compass.markers.duplicate(true),
+        "mark_count": mark_count.duplicate(),
+    }
 
-# Name screen. The name is saved on the device; later launches go straight in.
-func _ask_name() -> void:
-    var cf = ConfigFile.new()
-    if cf.load(PROFILE) == OK and str(cf.get_value("player", "name", "")) != "":
-        stats.player_name = str(cf.get_value("player", "name"))
+# Puts a loaded save into the freshly built game.
+func _apply_save(d: Dictionary) -> void:
+    var pl: Dictionary = d.get("player", {})
+    var pos: Vector3 = pl.get("pos", Vector3(0, 0.2, 0))
+    player.set_physics_process(false)
+    player.velocity = Vector3.ZERO
+    stats.from_save(d.get("stats", {}))
+    FARM.world_time = float(d.get("world_time", 0.0))
+    store.from_save(d.get("world", {}))   # first, so store.day matches the clock when the morning signal fires
+    var ck: Dictionary = d.get("clock", {})
+    clock.day = int(ck.get("day", 1))
+    clock.t = float(ck.get("t", 0.05))
+    clock.is_night = false
+    clock._set_night(bool(ck.get("night", false)))   # lights, fog and the day / night signals
+    builder.from_save(d.get("built", []))
+    compass.markers = d.get("markers", []).duplicate(true)
+    mark_count = d.get("mark_count", {}).duplicate()
+    _rebuild_mark_list()
+    store.load_around(pos)
+    player.global_position = pos
+    player.rotation.y = float(pl.get("yaw", 0.0))
+    player.cam.rotation.x = clampf(float(pl.get("pitch", 0.0)), -1.4, 1.4)
+    await get_tree().physics_frame
+    await get_tree().physics_frame
+    player.velocity = Vector3.ZERO
+    player.set_physics_process(true)
+    get_tree().call_group("sfx", "reset_audio")   # the right day / night music
+    _toast("Welcome back, %s" % stats.player_name)
+
+func _open_save_dialog() -> void:
+    if save_dialog.visible:
         return
-    var layer = CanvasLayer.new()
-    layer.layer = 10
-    layer.process_mode = Node.PROCESS_MODE_ALWAYS
-    add_child(layer)
-    var bg = ColorRect.new()
-    bg.color = Color(0.03, 0.04, 0.06, 0.92)
-    layer.add_child(bg)
-    _place(bg, 0, 0, 1, 1, 0, 0, 0, 0)
-    # A CenterContainer over the top part of the screen keeps the box centred and leaves room
-    # for the phone's on-screen keyboard underneath.
-    var cc = CenterContainer.new()
-    bg.add_child(cc)
-    _place(cc, 0, 0, 1, 0.62, 0, 0, 0, 0)
-    var box = VBoxContainer.new()
-    box.add_theme_constant_override("separation", 14)
-    cc.add_child(box)
-    var title = Label.new()
-    title.text = "STORE 3008\nWhat is your name?"
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size", 32)
-    box.add_child(title)
-    var edit = LineEdit.new()
-    edit.max_length = 16
-    edit.placeholder_text = "Your name"
-    edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
-    edit.custom_minimum_size = Vector2(360, 70)
-    edit.add_theme_font_size_override("font_size", 28)
-    box.add_child(edit)
-    var go = Button.new()
-    go.text = "Start"
-    go.custom_minimum_size = Vector2(360, 76)
-    go.focus_mode = Control.FOCUS_NONE
-    _style_green(go)
-    box.add_child(go)
-    var done = func():
-        var n = edit.text.strip_edges()
-        stats.player_name = n if n != "" else "Survivor"
-        cf.set_value("player", "name", stats.player_name)
-        cf.save(PROFILE)
-        layer.queue_free()
-        get_tree().paused = false
-        if not OS.has_feature("mobile"):
-            Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-    go.pressed.connect(done)
-    edit.text_submitted.connect(func(_t): done.call())
+    if builder.active:
+        builder.toggle_build()
+    decor.stop()
+    bag_panel.visible = false
+    mark_panel.visible = false
+    player.move_touch = -1   # a finger that was on the stick can't release it while the game is paused
+    player.look_touch = -1
+    player.move_vec = Vector2.ZERO
+    save_dialog.visible = true
     get_tree().paused = true
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-    edit.grab_focus.call_deferred()
+
+func _close_save_dialog() -> void:
+    save_dialog.visible = false
+    get_tree().paused = false
+    if _on_pc():
+        Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# Save, then back to the main menu. A new game gets its file now; a loaded one is overwritten.
+func _save_and_exit() -> void:
+    var id: String = SAVE.current_id
+    if id == "":
+        id = SAVE.new_id()
+    var header = SAVE.make_header(stats.player_name, clock.week(), clock.week_day())
+    if SAVE.write(id, header, _make_save()):
+        SAVE.current_id = id
+        get_tree().paused = false
+        get_tree().change_scene_to_file("res://menu.tscn")
+    else:
+        _close_save_dialog()
+        _toast("Could not save the game")
+
+func _make_save_ui(layer: CanvasLayer) -> void:
+    save_btn = _green_btn("F5) SAVE" if _on_pc() else "SAVE", 130, 56, _open_save_dialog)
+    save_btn.add_theme_font_size_override("font_size", 22)
+    layer.add_child(save_btn)
+    _place(save_btn, 1, 0, 1, 0, -150 - sm_r, 20 + sm_t, -20 - sm_r, 76 + sm_t)
+    # The question: its own layer on top, and it keeps working while the game is paused.
+    var dl = CanvasLayer.new()
+    dl.layer = 20
+    dl.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(dl)
+    var dim = ColorRect.new()
+    dim.color = Color(0.0, 0.0, 0.0, 0.7)
+    dim.visible = false
+    dl.add_child(dim)
+    _place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+    save_dialog = dim
+    var cc = CenterContainer.new()
+    dim.add_child(cc)
+    _place(cc, 0, 0, 1, 1, 0, 0, 0, 0)
+    var box = VBoxContainer.new()
+    box.add_theme_constant_override("separation", 22)
+    cc.add_child(box)
+    var t = Label.new()
+    t.text = "Save the game and go back\nto the main menu?"
+    t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    t.add_theme_font_size_override("font_size", 32)
+    box.add_child(t)
+    var row = HBoxContainer.new()
+    row.alignment = BoxContainer.ALIGNMENT_CENTER
+    row.add_theme_constant_override("separation", 20)
+    box.add_child(row)
+    row.add_child(_green_btn("Cancel", 200, 76, _close_save_dialog))
+    row.add_child(_green_btn("Save & Exit", 260, 76, _save_and_exit))
 
 func _make_hunt() -> void:
     hunt = Node3D.new()
@@ -285,6 +335,7 @@ func _calc_safe() -> void:
     sm_r = maxf(0.0, float(win.x - sa.end.x) * k)
     sm_b = maxf(0.0, float(win.y - sa.end.y) * k)
 
+var meters_box: VBoxContainer   # health / hunger / thirst / sleep bars: sits right under the HUD text
 var sm_l: float = 0.0
 var sm_t: float = 0.0
 var sm_r: float = 0.0
@@ -296,12 +347,16 @@ func _make_ui() -> void:
     add_child(layer)
     hud = Label.new()
     hud.position = Vector2(24 + sm_l, 20 + sm_t)
-    hud.add_theme_font_size_override("font_size", 28)
+    hud.add_theme_font_size_override("font_size", 22)
+    # Stay in the free left column (the day / compass block starts further right) and wrap instead of running under it.
+    hud.custom_minimum_size = Vector2(350, 0)
+    hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     layer.add_child(hud)
 
     _make_day_ui(layer)
 
     var meters = VBoxContainer.new()
+    meters_box = meters
     meters.position = Vector2(24 + sm_l, 165 + sm_t)
     meters.add_theme_constant_override("separation", 6)
     layer.add_child(meters)
@@ -333,7 +388,8 @@ func _make_ui() -> void:
     ch.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
     prompt = Label.new()
-    prompt.custom_minimum_size = Vector2(700, 40)
+    prompt.custom_minimum_size = Vector2(560, 40)
+    prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     prompt.add_theme_font_size_override("font_size", 26)
     layer.add_child(prompt)
@@ -341,18 +397,19 @@ func _make_ui() -> void:
     prompt.position.y += 50
 
     toast_label = Label.new()
-    toast_label.custom_minimum_size = Vector2(900, 40)
+    toast_label.custom_minimum_size = Vector2(520, 40)
+    toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     toast_label.add_theme_font_size_override("font_size", 26)
     toast_label.modulate = Color(1, 0.45, 0.4)
     layer.add_child(toast_label)
     toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-    toast_label.position.y += 140
+    toast_label.position.y += 190 + sm_t   # right under the day / compass block, not on top of it
 
     gain_box = VBoxContainer.new()
     gain_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
     layer.add_child(gain_box)
-    _place(gain_box, 1, 0, 1, 0, -20 - sm_r, 20 + sm_t, -20 - sm_r, 20 + sm_t)
+    _place(gain_box, 1, 0, 1, 0, -20 - sm_r, 90 + sm_t, -20 - sm_r, 90 + sm_t)
     gain_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
     _make_bag_ui(layer)
@@ -360,6 +417,7 @@ func _make_ui() -> void:
 
     _make_build_ui(layer)
     _make_buttons(layer)
+    _make_save_ui(layer)
 
 # Build / Bag / Run / Jump: a picture button in the same green look as the build bar and the bag.
 func _icon_btn(kind: String, s: float, cb: Callable) -> Control:
@@ -675,7 +733,7 @@ func _make_day_ui(layer: CanvasLayer) -> void:
     compass = Control.new()
     compass.set_script(load("res://compass.gd"))
     compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    compass.custom_minimum_size = Vector2(640, 78)
+    compass.custom_minimum_size = Vector2(480, 78)
     compass.player = player
     box.add_child(compass)
 
@@ -822,7 +880,7 @@ func _refresh_bag_actions() -> void:
     elif kind == "furn":
         bag_info.text = "%s x%d" % [key.replace("_", " ").to_upper(), int(stats.furn.get(key, 0))]
         bag_actions.add_child(_green_btn("Place", 110, 52, func(): _place_from_bag(key)))
-        bag_actions.add_child(_green_btn("Dismantle", 150, 52, func(): _toast(stats.dismantle_bag(key))))
+        bag_actions.add_child(_green_btn("Dismantle", 150, 52, func(): stats.dismantle_bag(key)))
     else:
         bag_info.text = "%s SEED x%d" % [key.to_upper(), int(stats.seeds.get(key, 0))]
         bag_actions.add_child(_green_btn("Select", 110, 52, func(): stats.select_seed(key)))
@@ -961,7 +1019,7 @@ func _start_decor(item: String) -> void:
     decor.start(item)
 
 # One card per dismantled piece, top right: what you got. Fades after about 3 seconds.
-func _on_gained(piece: String, mats: Dictionary) -> void:
+func _on_gained(piece: String, mats: Dictionary, extra: String = "") -> void:
     var parts = PackedStringArray()
     for k in mats:
         if int(mats[k]) > 0:
@@ -970,12 +1028,19 @@ func _on_gained(piece: String, mats: Dictionary) -> void:
     card.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var l = Label.new()
     l.text = "%s\n%s" % [piece.capitalize(), "  ".join(parts)]
+    if extra != "":
+        l.text += "\n" + extra
     l.add_theme_font_size_override("font_size", 22)
-    l.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
+    l.add_theme_color_override("font_color", GREEN)
+    l.custom_minimum_size = Vector2(300, 0)
+    l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     card.add_child(l)
     # Keep clear of the Bag panel, which sits in the same corner.
-    gain_box.offset_right = (-440.0 if (bag_panel.visible or mark_panel.visible) else -20.0) - sm_r
+    var panel_open: bool = bag_panel.visible or mark_panel.visible
+    gain_box.offset_right = (-440.0 if panel_open else -20.0) - sm_r
     gain_box.offset_left = gain_box.offset_right
+    gain_box.offset_top = (190.0 if panel_open else 90.0) + sm_t   # beside the Bag it would run into the compass
+    gain_box.offset_bottom = gain_box.offset_top
     gain_box.add_child(card)
     var tw = card.create_tween()
     tw.tween_interval(2.6)
@@ -1094,12 +1159,12 @@ func _dismantle() -> void:
     store.mark_removed(looked)
     looked.queue_free()
     looked = null
-    var msg: String = stats.dismantle(t)
+    var extra = ""
     if loot > 0:
-        msg += " (+%d food items)" % loot
+        extra = "+%d food items" % loot
     if up != "":
-        msg += " (" + up + ")"
-    _toast(msg)
+        extra = (extra + "  (" + up + ")").strip_edges()
+    stats.dismantle(t, extra)   # the green card top right says it all, no second red message
 
 # Flip a lamp, TV, screen, light switch or fridge door.
 func _use() -> void:
@@ -1162,6 +1227,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
         _lock()
     elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M and not builder.active and not decor.active:
         _toggle_mark()
+    elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F5:
+        _open_save_dialog()
     elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE and builder.active:
         builder.toggle_build()
     elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE and decor.active:
@@ -1217,6 +1284,7 @@ func _pose_on(node: Node, kind: String) -> void:
 
 # Death: everything is reset (bag, materials, meters, what you built, the mall itself - a new random map -, the clock) and you wake up somewhere random. There is no spawn point.
 func _on_died() -> void:
+    SAVE.current_id = ""   # a new run: saving now makes a new save and leaves the one you loaded alone
     builder.clear_all()
     builder.active = false
     decor.stop()
@@ -1281,9 +1349,12 @@ func _free_spot_near(c: Vector3) -> Vector3:
 
 func _process(delta: float) -> void:
     _update_day_ui()
+    save_btn.visible = not (bag_panel.visible or mark_panel.visible)   # those panels sit in the same corner
     if mark_panel.visible:
         _update_mark_labels()
-    hud.text = "%s  %s  %s%s\n%s\nWood %d  Nails %d  Screws %d  Fabric %d  Glass %d" % [stats.player_name, clock.time_string(), "NIGHT" if clock.is_night else "DAY", "  SLEEPING" if stats.sleeping else "", builder.status(), stats.mats.wood, stats.mats.nails, stats.mats.screws, stats.mats.fabric, stats.mats.glass]
+    var status_line: String = builder.status()
+    hud.text = "%s  %s  %s%s\n%sWood %d  Nails %d  Screws %d\nFabric %d  Glass %d" % [stats.player_name, clock.time_string(), "NIGHT" if clock.is_night else "DAY", "  SLEEPING" if stats.sleeping else "", (status_line + "\n") if status_line != "" else "", stats.mats.wood, stats.mats.nails, stats.mats.screws, stats.mats.fabric, stats.mats.glass]
+    meters_box.position.y = maxf(165.0 + sm_t, hud.position.y + hud.size.y + 10.0)   # bars follow the HUD text, never under it
     for k in bars:
         bars[k].value = stats.get(k)
         icons[k].set_low(float(stats.get(k)) < 25.0)

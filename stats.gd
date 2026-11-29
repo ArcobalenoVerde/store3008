@@ -7,7 +7,7 @@ const FARM := preload("res://farming.gd")
 signal bag_changed
 signal died
 signal notice(text)
-signal gained(piece, mats)   # fired when dismantling gives materials (HUD popup, top right)
+signal gained(piece, mats, extra)   # fired when dismantling gives materials (HUD popup, top right); extra = learn progress, food, plants
 
 const ITEMS := {
     "Canned beans": {"hunger": 30.0},
@@ -204,18 +204,21 @@ func learn(piece: String) -> void:
     bag_changed.emit()
 
 # Dismantle one piece of furniture: materials out, progress toward knowing how to build it.
-func dismantle(t: String) -> String:
+func dismantle(t: String, extra_in: String = "") -> String:
     add_mats(GD.YIELD[t])
-    gained.emit(t, GD.YIELD[t])
     dismantled[t] = int(dismantled.get(t, 0)) + 1
     var msg = "Dismantled %s: %s" % [t, GD.text_of(GD.YIELD[t])]
+    var extra = extra_in
     var need = GD.learn_needed(t)
     if not known.has(t):
         if dismantled[t] >= need:
             learn(t)
             msg += ". Learned how to build it!"
+            extra = ("Learned how to build it!  " + extra).strip_edges()
         else:
             msg += " (%d/%d to learn)" % [dismantled[t], need]
+            extra = ("(%d/%d to learn)  " % [dismantled[t], need] + extra).strip_edges()
+    gained.emit(t, GD.YIELD[t], extra)
     return msg
 
 func dismantle_bag(t: String) -> String:
@@ -223,3 +226,52 @@ func dismantle_bag(t: String) -> String:
         return ""
     take_furn(t)
     return dismantle(t)
+
+# ---- saving (save_manager.gd, main.gd _make_save / _apply_save) ----
+func to_save() -> Dictionary:
+    return {
+        "name": player_name, "health": health, "hunger": hunger, "thirst": thirst, "sleep": sleep,
+        "bag": bag.duplicate(), "seeds": seeds.duplicate(), "sel_seed": sel_seed,
+        "mats": mats.duplicate(), "furn": furn.duplicate(),
+        "known": known.duplicate(), "dismantled": dismantled.duplicate(),
+    }
+
+# Anything this version of the game does not know (an item that was renamed or removed) is skipped.
+func from_save(d: Dictionary) -> void:
+    player_name = str(d.get("name", player_name))
+    health = clampf(float(d.get("health", 100.0)), 1.0, 100.0)
+    hunger = clampf(float(d.get("hunger", 100.0)), 0.0, 100.0)
+    thirst = clampf(float(d.get("thirst", 100.0)), 0.0, 100.0)
+    sleep = clampf(float(d.get("sleep", 100.0)), 0.0, 100.0)
+    sleeping = false
+    bag.clear()
+    var sb: Dictionary = d.get("bag", {})
+    for k in sb:
+        if ITEMS.has(k) and int(sb[k]) > 0:
+            bag[k] = int(sb[k])
+    seeds.clear()
+    var ss: Dictionary = d.get("seeds", {})
+    for k in ss:
+        if FARM.is_fruit(str(k)) and int(ss[k]) > 0:
+            seeds[k] = int(ss[k])
+    sel_seed = str(d.get("sel_seed", ""))
+    if not seeds.has(sel_seed):
+        sel_seed = ""
+    var sm: Dictionary = d.get("mats", {})
+    for m in mats:
+        mats[m] = int(sm.get(m, 0))
+    furn.clear()
+    var sf: Dictionary = d.get("furn", {})
+    for k in sf:
+        if GD.SIZE.has(k) and int(sf[k]) > 0:
+            furn[k] = int(sf[k])
+    _reset_known()
+    var sk: Dictionary = d.get("known", {})
+    for k in sk:
+        if GD.SIZE.has(k):
+            known[k] = true
+    dismantled.clear()
+    var sd: Dictionary = d.get("dismantled", {})
+    for k in sd:
+        dismantled[k] = int(sd[k])
+    bag_changed.emit()

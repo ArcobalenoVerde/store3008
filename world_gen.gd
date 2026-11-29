@@ -287,6 +287,36 @@ func reset_world() -> void:
         chunks[c].queue_free()
     chunks.clear()
 
+# ---- saving (save_manager.gd): the mall itself is made again from the seed, so only the seed and
+# what you changed (grabbed furniture, switches, plants, food you put down) are kept ----
+func to_save() -> Dictionary:
+    return {
+        "seed": world_seed, "cafe": cafe_chunks.duplicate(),
+        "removed": removed.duplicate(), "removed_food": removed_food.duplicate(),
+        "states": states.duplicate(), "plants": plants.duplicate(true),
+        "decor": decor.duplicate(true), "decor_n": decor_n, "day": day,
+    }
+
+# Swap the whole mall for a saved one. Call load_around() afterwards to build the chunks around the player.
+func from_save(d: Dictionary) -> void:
+    world_seed = int(d.get("seed", 0))
+    noise.seed = world_seed
+    cafe_chunks.clear()
+    for c in d.get("cafe", []):
+        cafe_chunks.append(c)
+    removed = d.get("removed", {}).duplicate()
+    removed_food = d.get("removed_food", {}).duplicate()
+    states = d.get("states", {}).duplicate()
+    plants = d.get("plants", {}).duplicate(true)
+    decor = d.get("decor", {}).duplicate(true)
+    decor_n = int(d.get("decor_n", 0))
+    day = int(d.get("day", 1))
+    queue.clear()
+    for c in chunks.keys():
+        chunks[c].queue_free()
+    chunks.clear()
+    center_chunk = Vector2i(1000000, 1000000)
+
 func mark_removed(node: Node) -> void:
     if node != null and node.has_meta("uid"):
         removed[str(node.get_meta("uid"))] = true
