@@ -1,0 +1,320 @@
+STORE 3008 - PROTOTYPE v21 + Verde intro (Godot 4.3+)
+
+This is v21 again (v22 / v23 with the main menu, save and load are dropped). Differences from plain v21:
+- "created by Verde" intro: splash.png is the Godot boot splash (project.godot boot_splash/*) AND main.gd _show_intro keeps it on screen
+  for 3 seconds (fade in 0.5, hold 2, fade out 0.5) before the name screen. Make a new splash.png to change the picture / text.
+- The name screen is unchanged from v21: asked on the very first launch, then remembered on the device.
+- No main menu, no Save button, no save / load.
+
+STORE 3008 - PROTOTYPE v21 (Godot 4.3+)
+
+NEW BUILD PIECES (known from the start, in the build bar next to the floors and walls; gamedata.gd SIZE / COST / STRUCT)
+    quarter_floor   2 x 2 m floor tile (a quarter of a floor).
+    narrow_wall     2 m wide, 3 m high wall (a wall cut vertically).
+    stairs          4 x 4 m footprint like a floor tile, climbs one storey: the top is level with the top of the NEXT floor tile
+                    (3.1 m up = a 3 m storey + the 0.1 m floor). You walk UP towards the way the ghost faces. R turns it 4 ways.
+    narrow_stairs   the same, 2 m wide (like the narrow wall).
+  Snapping (build_system.gd _grid_snap / _frames_near): quarter floors fill the four corners of a cell (a 2 m grid), narrow walls
+  take the left or right half of a cell edge (the half you aim at), stairs take a whole cell, narrow stairs half a cell wide with
+  the full length, and R turns them. Everything snaps to your other pieces' grid, and they are snapped to by floors / walls.
+  To go up: build stairs with the high end against the edge of a floor tile at the next level (aim at that floor's top, the
+  stairs go up from the level you aim at). The stairs picture is 16 steps but the collision is a smooth ramp (37 degrees),
+  so you just walk up; employees walk up them too (employee.gd _blocked). Nothing stops you walking off the sides: build half walls.
+  Tune the rise / steps in gamedata.gd (SIZE y 3.1, the STRUCT step lists), costs in COST.
+
+STORE 3008 - PROTOTYPE v20 (Godot 4.3+)
+
+NEW IN v20
+- HALF FLOOR ON A HALF WALL (build_system.gd _half_floor_on_wall): pick the half floor and aim at the TOP of a half wall you
+  built. The ghost lies along the wall, on the side you aim at, level with the wall's top (1.5 m up). Rotate (R) puts it on the
+  other side. It sits on the cell grid, so more floors / walls snap onto it as usual.
+
+STORE 3008 - PROTOTYPE v19 (Godot 4.3+)
+
+NEW IN v19
+- FIX: with the Bag (or Markers) panel open, the Use / Grab / Dismantle / Lock / Sleep / Stand up buttons were drawn over the
+  bottom of the panel and covered Eat, Put down, Place... They are now hidden while a panel is open (close it to get them back).
+  The bag grid is also a little shorter (scrolls) so the panel stops above the Build / Bag / Run / Jump row.
+  Tune: the 400.0 in main.gd _make_bag_ui.
+
+STORE 3008 - PROTOTYPE v18 (Godot 4.3+)
+
+NEW IN v18
+- SIT AND LIE (player.gd start_pose / stand_up, gamedata.gd SEAT and BED tables): aim at a chair, stool, bench, armchair,
+  sofa or beanbag and press Use (E): you sit on it, the camera drops to sitting eye height and you face the way the seat faces
+  (you can look round about 115 degrees each way). On a sofa / bench you sit where you were standing along it.
+  Aim at a bed (bed, queen bed, bunk bed: lower bunk) and press Use: you lie on your back with the camera on the pillow, looking
+  at the ceiling. While posed you cannot walk; the Stand up button, E, a move-stick push, WASD or Jump gets you up, and so does
+  starting to build.  Sleep still works: tap Sleep while lying (or next to a bed: it lies you down first), Wake up ends the sleep
+  but leaves you lying. Getting up wakes you.  Tune seat heights / bed eye heights in gamedata.gd SEAT / BED.
+  Any new chair-like piece: add it to SEAT. Camera heights are in main.gd _pose_on (sit: seat height + 0.72).
+- EMPLOYEES CAN'T HIT THROUGH WALLS (employee.gd _can_reach): a hit now needs a clear line from the employee's chest to your
+  hips or eyes, so walls, half walls, windows, closed doors and furniture between you protect you. A hit also knocks you out of
+  the chair / bed.
+
+STORE 3008 - PROTOTYPE v17 (Godot 4.3+)
+
+NEW FILES: compass.gd, marker_shapes.gd, marker_tile.gd (19 .gd files now). Copy them in with the rest.
+
+NEW IN v17
+- COMPASS (compass.gd): a green Fallout-style bar right under the WEEK / DAY block with N, E, S, W sliding as you turn
+  (north = -Z, east = +X), small ticks every 15 degrees and a pointer in the middle. It shows 90 degrees each side.
+- MARKERS: new Mark button (map pin, bottom right next to Bag; M on PC). Pick an icon, press Place here and the marker
+  is dropped where you stand. It shows on the compass as an orange icon with the distance under it (m, or km past 1000).
+    house   = base
+    chicken = food
+    star    = anything else
+  The panel also lists every marker with its live distance and an X to remove it. Markers are wiped on death like
+  everything else. Icons are drawn from shapes in marker_shapes.gd (add a new kind there + in KINDS / NAMES).
+  Tune: compass width / height in main.gd _make_day_ui (custom_minimum_size), FOV in compass.gd HALF_FOV, marker colour MS.ORANGE.
+- Not tested in the Godot editor here: if something fails to parse, send me the error line.
+
+STORE 3008 - PROTOTYPE v16 (Godot 4.3+)
+
+NEW FILES: bag_slot.gd (one square of the bag grid) and decor.gd (putting food down). Copy them in with the rest (16 .gd files now).
+
+NEW IN v16
+- BUILD BAR: smaller (tiles 88 x 108) and moved to the bottom of the screen, just above the button row, so you can see
+  where you are placing. ESC) EXIT moved into the bottom row (next to < Place Rotate > Remove).
+  Tune: tile size in build_icon.gd (custom_minimum_size), bar width / height in main.gd _make_build_ui.
+- BAG: now a grid like a Fallout inventory (5 across, at least 7 rows, scrolls when full) in the same green look as the
+  build bar, with INVENTORY and an X to close. Each square shows a little picture of the item and its count (x2...).
+  Tap a square: its name and effect show under the grid with its buttons:
+    food       Eat / Drink, Put down
+    furniture  Place, Dismantle
+    seed       Select (a * marks the seed Use will plant)
+  Wood / nails / screws / fabric are one line at the bottom. The "You know how to build" line is gone (the build bar shows it).
+  Tune the square size with BAG_SLOT at the top of main.gd.
+- PUT FOOD DOWN (decor.gd): Bag > tap food > Put down. A green ghost follows your crosshair. Aim at the top of a table,
+  counter, shelf, coffee table, sofa ..., or at the front of an OPEN fridge or a shelf (it snaps to the nearest shelf), then
+  press Put here (F on PC). Rotate (R) turns it. Done / ESC stops. Red ghost = not a valid spot; the hint says why.
+  Items you put down are normal food: aim at one and press Grab (back into the bag) or Eat / Drink (use it on the spot).
+  Furniture grabbed or removed takes its items along. Items on mall furniture are remembered when you walk away and the chunk
+  is rebuilt (world_gen.gd decor); death clears them like everything else.
+  Furniture from the bag can already go on tables and shelves with Bag > Place (the ghost follows the surface you aim at).
+- SOUND EFFECTS (sfx.gd, new file, 16 .gd files now): you provide the audio files. Put them in the sounds/ folder (see
+  sounds/README.txt): day_1..day_7 (one per morning), morning (fallback), night, hunt_start, employee (your voice mp3, plays from the nearest
+  hunting employee, repeats with a pause), hit, hunt_end. .ogg / .wav / .mp3. Missing files are skipped. Volumes and the employee voice range and pause are at the top of sfx.gd.
+- ALL FOOD COMES BACK EVERY WEEK: food you took from mall furniture and fridges is forgotten again when the week counter
+  ticks over (world_gen.gd restock_food, called from main.gd _on_day_started), same moment the cafeterias restock. Furniture you
+  grabbed or dismantled stays gone. Chunks 2+ away are rebuilt at once; the 3x3 around you get their food back when you walk
+  away and return. Food you put down yourself (Put down) is not touched.
+- RUN BUTTON (bottom right, next to Jump): tap it while walking to run (6.5 m/s instead of 4); it turns green ("Running") and
+  switches off by itself when you let go of the stick. Shift still sprints on PC. Run and Jump now work while the move stick is
+  held by another finger (they read the raw touch in main.gd _input), so you can jump while walking or running. Jump keeps your speed.
+- EMPLOYEES ARE ALWAYS THERE now (hunt.gd, employee.gd): they spawn around you at all times and wander about harmlessly
+  (slow stroll, random directions). They CHASE and hit you only at night and on hunt days (day 5). Count is still 3, 5, 7, 9, 10
+  by week. Tune hunt_at_night / hunt_on_hunt_day in hunt.gd, WANDER speed in employee.gd. The banner under the day counter
+  says "NIGHT: the employees are hunting you" after dark. Sleeping at night is risky now: build walls first.
+- Not tested in the Godot editor here (no Godot in my sandbox): if something fails to parse, send me the error line.
+
+STORE 3008 - PROTOTYPE v15d (Godot 4.3+)
+
+Setup: new Godot project (Mobile renderer), copy ALL .gd files (now 15, incl. the two new UI files ui_icons.gd and build_icon.gd)
+into the project root, make a 3D scene with a Node3D root, attach main.gd, save as main.tscn, set as main scene.
+Project Settings > Display > Window > Handheld > Orientation = Landscape.
+
+NEW IN v15d: the mini map, the Mark button and the markers are removed (minimap.gd is gone, 14 .gd files now).
+
+NEW IN v15 (same changes in web/store3008_web.html)
+- BUILDING: floors and walls (floor, half floor, ceiling, wall, half wall, window walls, door walls) are known from the start.
+  Everything else is learned by dismantling that kind of furniture enough times (counter on the prompt, "x/y to learn").
+  Only known pieces (and furniture in your bag) show in the build bar. The schematic papers and the MALL INFO desk stay removed.
+  Death also wipes what you learned (back to the starting set). Tune the starting set in gamedata.gd START_KNOWN.
+- DEATH RESETS EVERYTHING and there is NO SPAWN POINT: bag, materials, meters, everything you built, things you grabbed or
+  switched in the mall, planted fruit, the day/week clock and you wake up on free floor at a
+  random place 150-800 m away (main.gd _on_died / _respawn_random; the chunks around it are generated first so there is a
+  floor to land on). The first start of the game is a random place too. The old keep-clear circle around (0,0) is gone
+  (KEEP_OUT is empty in world_gen.gd).
+- NEW BUILD PIECES (gamedata.gd, ORDER / SIZE / COST / STRUCT):
+    half_floor        4 x 2 m floor tile. Press Rotate to cover the other half of the cell.
+    half_wall         4 m wide, 1.5 m high wall.
+    window_wall, window_wall_left, window_wall_right   wall with a 1.2 x 1.2 m window hole (sill 0.9 m): in the middle, or
+                      on the left / right side.
+    door_wall, door_wall_left, door_wall_right        wall with a 1.2 x 2.2 m door hole: middle / left / right. The door
+                      piece (1 x 2.1 m) fits in the hole.
+  Left / right is as seen from the +Z side of the wall; if the hole is on the wrong side just pick the other piece.
+  Walls with holes are made of separate boxes (GD.STRUCT), each with its own collider, so you can walk through a door hole.
+  They snap to cell edges like the normal wall, and give back half the materials when removed.
+  Cost: half floor 2 wood 2 nails; half wall 2 wood 2 nails 1 screw; window / door walls 3 wood 3 nails 2 screws.
+- Not tested in the Godot editor here (no Godot in my sandbox): if something fails to parse, send me the error line.
+
+NEW IN v14 (UI update, same changes in web/store3008_web.html)
+- Mini map is now a real coloured top-down picture of the mall around you (a second camera looking straight down,
+  ceilings hidden), with your markers, employees as red dots and a view cone. It refreshes ~8 times a second.
+- Icons on the health / hunger / thirst / sleep meters (ui_icons.gd). An icon pulses under 25%.
+- Jump button (player.jump(); Space still works on PC).
+- Build and Bag are separate buttons. Use / Grab / Dismantle / Sleep only show when they apply to what you aim at,
+  and Use is named for the action (Switch off, Open, Plant, Harvest, Water ...).
+- Build mode has a Fallout 4 style bar: a green strip with a picture of every piece you can build or place, the selected one
+  framed with its name above, what it costs under the bar, ESC) EXIT, and a row of < Place Rotate > Remove at the bottom.
+  Placing keeps you in build mode so you can place several pieces. Remove only shows when you aim at something you built.
+  Bar pictures come from the PARTS table (build_icon.gd). Tune the look at the top of main.gd (GREEN) and in _make_build_ui.
+- Messages: "Drank some water", "Drank a soda", "Ate an apple" (Stats.consume_text in stats.gd).
+- Ceiling pieces are on render layer 2 so the map camera (layer 1 only) can see the floor plan through them.
+- Not tested in the Godot editor here: if the map looks too dark/bright change ambient_light_energy in minimap.gd,
+  and RANGE (metres from centre to edge) sets how much of the mall it shows.
+
+NEW IN v13
+- Mini map (left, under the meters): north up, you are the arrow, faint lines are the 24 m chunk borders.
+  Mark button: place a Food / Water / Bed / Base / Danger / Other marker where you stand, or remove the
+  nearest one (within 15 m). Markers farther than 40 m are pinned to the map border. Up to 60, saved on the
+  device (user://markers.json). New file: minimap.gd (13 .gd files now).
+- Cafeteria food now restocks once a week (when the week counter ticks over), not every morning.
+  The web/ port has the same mini map, markers and weekly restock.
+
+NEW IN v12
+- Naming: a name screen on first launch (saved on the device, so later launches skip it). The name shows
+  in the HUD and in messages like "Sam, an employee got you!". To rename, delete user://profile.cfg.
+  The web/ port has the same name box on its start screen.
+
+NEW IN v11
+- Weeks: the counter at the top centre reads "WEEK 2 · DAY 3 / 7" (seven bars, today lit, hunt day red) with a
+  line below it: "Hunt in 2 days: 5 employees", or "7 EMPLOYEES ARE HUNTING YOU" on the hunt day.
+  The week counts up forever; after day 7 it is day 1 of the next week.
+- Hunt day (day 5 of every week, hunt.gd + employee.gd): employees spawn 18-26 m away and chase you all day;
+  each hit takes 18 health; when day 6 starts they vanish. The number grows each week: 3, 5, 7, 9, then
+  the max forever (see below; hunt.gd). You can't kill them and they can't break anything:
+  survive by building walls and barricades.
+- Employees cannot pass through furniture: they are physics bodies that collide with everything on layer 1,
+  i.e. every generated piece, every piece you place from the bag and everything you build (floors, walls,
+  doors...). They steer round obstacles and back out when stuck. Flat rugs are on layer 2: they walk over them.
+- Phone-friendly: employees share their meshes and materials (5 small parts each) and check for obstacles
+  10 times a second. If an Android device struggles, lower phone_cap in hunt.gd.
+- Tune it: days_per_week and hunt_day in day_night.gd; WALK, HIT_DAMAGE, HIT_COOLDOWN in employee.gd.
+- The web/ port is NOT updated (no day counter, no employees there).
+
+NEW IN v9
+- Dismantling shows a card at the top right with what you gained (e.g. "Sofa +3 wood +3 nails +2 screws +4 fabric").
+  Cards stack and fade after about 3 seconds. Works from the world and from Bag > Dismantle.
+- The build / place preview now shows the real shape of the piece (green = OK, red = blocked or can't afford)
+  instead of a plain box.
+- web/store3008_web.html is a browser port of the whole game (three.js) for testing on a phone without Godot.
+
+NEW IN v8
+- 37 new furniture types from the Roblox 3008 wiki list (all grab-able, dismantle-able, placeable, buildable):
+  pot, small_planter, stool, bar_stool, office_chair, bar_chair, office_desk, picnic_table, bar_table,
+  small_bench, short_couch, corner_sofa, queen_bed, bunk_bed, beanbag, footstool, blahaj, long_rug, microwave,
+  toaster, table_lamp, lantern, worklight, tv, box_tv, bookshelf, small_bookshelf, door, ladder, stepladder,
+  mirror, wooden_fence, heavy_box, mannequin, tall_plant, small_plant, small_tree.
+  Lamps, lanterns, worklights and TVs switch on/off with Use. Queen and bunk beds work for sleeping.
+  Not copied: the mod-menu / VIP objects (balls, poles, cubes, Death Block...), colour variants of couches,
+  beds, microwaves and toasters, and the Dream Machine. Ladders are props (no climbing yet).
+- 5 new kinds of room in the endless mall: office, library, greenhouse, bar, storage. The new furniture also
+  joins the old rooms (queen/bunk beds, corner sofa, picnic table, microwaves on kitchen counters...).
+  Adding rooms changes which region gets which room, so seed 3008 gives a different mall than v7.
+- Learning by dismantling is now per item and grows with size: LEARN table in gamedata.gd.
+  1 for pots, stools, toasters, lamps ... 3 for rugs, pallets, sinks ... 5 for fridges, shelves, picnic table ...
+  6-8 for beds, sofas, wardrobe, heavy box, corner sofa and bunk bed. The aim prompt shows (done/needed).
+  Anything you add without a LEARN entry gets a number worked out from its volume.
+- Fruit: new foods Banana, Orange, Pear, Peach, Lemon, Grapes, Strawberry next to Apple. They sit on kitchen
+  counters/tables and in fridges.
+- Seeds: eating a fruit (Bag > tap it) has a chance to drop a seed (Apple 65%, Orange 60%, Banana only 30%...,
+  see FRUITS in farming.gd; rarely 2). Seeds show in the Bag; tap one to select it.
+- Farming: pot (1 slot), planter (1 slot, bigger), small_planter (2 slots) can be picked up, placed and planted.
+  Aim at one and press Use: plants the selected seed, harvests when fruiting, or waters (needs a Water bottle in
+  the bag; doubles growth speed for 4 minutes). Seedling > Sapling > Fruiting takes about 2-6 minutes per fruit
+  (strawberries fastest). Harvest gives 3-4 fruit, maybe a seed, and the plant grows fruit again.
+  Picking up or dismantling a planted pot uproots it: you get a seed back (and the fruit if it was ripe).
+  Pots in gardens, lawns and greenhouses are often already growing something. Plants keep growing while you are
+  away and sleeping makes them grow faster. Tune the times at the top of farming.gd.
+
+NEW IN v7
+- Cafeteria redone as a food court: kitchen with combi ovens at the back, steel serving line with hot
+  pans (fries, chicken tenders, meatballs, mac & cheese, veggie medallions, mashed potatoes), glass guard,
+  marble pick-up ledge with burgers/soda/coffee, menu screens and a "Have Leftovers?" sign hanging from the
+  hood, and a dining hall with long white tables and white chairs on a blue-grey floor.
+- The cafeteria is no longer at a fixed spot next to the spawn. It fills whole chunks:
+  CAFETERIA_CHUNKS in world_gen.gd (3 chunks, none of them the spawn chunk). Want more in the endless mall?
+  Raise CAFETERIA_EXTRA_CHANCE (0.03 is roughly 1 chunk in 33). Food comes back every morning.
+- Food on furniture: living rooms put pizza, burgers and fries on coffee tables, shelves, sofas and
+  armchairs. Kitchens put milk, soda, juice, water, bread, cereal, chips, fruit, cheese and cans on counters
+  and the kitchen table. Tune TOPS / TOP_FOODS in world_gen.gd.
+- Fridges open and close (Use) and hold food on their shelves (milk, juice, soda, water, cheese, apples).
+  Food inside a closed fridge can't be grabbed. Taking a whole fridge or table brings its food along.
+- Lamps and TVs switch on and off (Use). TVs start on about 40% of the time. The cafeteria menu screens switch
+  individually, and a wall switch on the pillar at the left end of the serving line turns the cafeteria lights
+  and LED strip on and off. Switch and fridge states are remembered when you walk away and come back.
+- New Use button (and E key). Food now wins over furniture when both are under the crosshair.
+- New food items you can eat: Pizza, Burger, Fries, Milk, Juice, Cheese, Apple, Cereal, Chips, Chicken tenders,
+  Meatballs, Mac & Cheese, Veggie medallions, Mashed potatoes, Garlic toast.
+- New buildable furniture: cafe_table and cafe_chair (dismantle 5 / 2 to learn them).
+
+NEW IN v6
+- Aisles are narrower (about 3-6 m instead of 7-10 m); chunks are 24 m now.
+
+IN v5
+- Showroom layout: every furniture set stands on its own display floor (wood, tile, grass...),
+  with a back wall indoors (dark TV wall for living rooms) or a low fence on lawn and garden.
+  Sets are spread out on a grid with wide white marble aisles between them.
+
+IN v4
+- Endless mall, Minecraft style: the world is generated in 24 m chunks from a seed (3008) as you
+  walk, and chunks you leave are dropped. Walk in any direction forever; same seed = same mall.
+  Things you grab or dismantle stay gone when you come back.
+- Furniture is grouped into rooms, no signs: living room (sofa, TV stand, armchairs, coffee table,
+  rug, shelves, lamp), bedroom (beds, nightstands, wardrobe, lamp), lawn (parasol table, lawn chairs,
+  grill, benches), garden (flower beds, planters, bird bath, bench), kitchen (fridge, stove,
+  counters, table, chairs), bathroom (bathtub, toilet, sinks), playroom (toy boxes, kids table and
+  chairs, blocks, play mat). Each region of the mall is mostly one kind of room.
+- 25 new furniture types, all dismantle-able (3 of a kind teaches the schematic) and buildable.
+- Tune LOAD_RADIUS / CHUNK at the top of world_gen.gd (bigger radius = see further, more cost).
+
+IN v3
+- Furniture across the store: shelves, tables, chairs, pallets, beds, lamps.
+  Beds are in there somewhere: find one and stand next to it, then tap Sleep.
+- Grab picks furniture up into your bag. Bag > Place puts it down with the build ghost.
+- Dismantle breaks furniture into wood, nails, screws and fabric.
+- Building needs a schematic AND materials. Schematics come from:
+  the MALL INFO desk (floor, wall), papers scattered in the mall, or dismantling
+  the same kind of furniture 3 times.
+- Remove (in build mode) returns furniture to your bag, or half the materials for structures.
+
+PC keys: WASD, mouse, Shift, Space, Esc frees mouse. B build, Q next, R rotate, F place, X remove.
+
+- FIXED-SIZE RANDOM MAP (world_gen.gd, hunt.gd, main.gd): the mall is no longer endless. It is a walled square of
+  (2*MAP_RADIUS+1)^2 chunks (MAP_RADIUS = 40 -> 1944 x 1944 m, top of world_gen.gd; CAFETERIA_COUNT = 160). Every launch rolls a NEW random seed (new_map()):
+  different rooms, furniture and cafeteria spots (CAFETERIA_COUNT). Dying also starts a new map (NEW_MAP_ON_DEATH). You start at a
+  random spot. Chunks still stream in around you.
+- EMPLOYEES DO NOT POP UP ANY MORE (hunt.gd): they are placed once around the whole map (at least spawn_far m from you) and stay
+  there. Employees whose chunk is not loaded are parked (hidden); during a hunt they keep walking at you out of sight and appear
+  in the fog when their chunk loads. hunt.scatter() re-places them (called at the start and after death).
+
+- DOORS (gamedata.gd, build_system.gd, main.gd, employee.gd): "door" is now known from the start (cost: wood 4, nails 3, screws 3).
+  Aim the build ghost at a door wall (door_wall / _left / _right) and it fits in the hole; anywhere else it stands free.
+  Use (E) opens / closes it (it swings away from you). Lock (L, or the Lock button) locks / unlocks it: a locked door can't be
+  opened and shows a red light; close it first. Employees chasing you open any closed door that is NOT locked, so lock it.
+  hunt.parked_speed is 14 m/s now because the map is ~2 km wide.
+
+- MUSIC LOOPS (sfx.gd): the morning music (day_N / morning) loops until night falls; the hunt music (hunt_start) loops for the whole
+  hunt, i.e. every night until the morning, and all through the hunt day (the day_5 music is not played, the hunt music is).
+- BUTTON ICONS (action_icon.gd, main.gd): Build / Bag / Run / Jump are picture buttons in the green build-bar look
+  (hammer, backpack, runner, arrow). Run lights up while running.
+- PC-ONLY HINTS: "ESC) EXIT" in the build row says just "EXIT" on a phone (main.gd _on_pc()).
+
+- EMPLOYEE COUNT IS NOW COMPUTED (hunt.gd): start_count = 10. max_count() = map chunks / chunks_per_employee (168, the old density),
+  clamped to start_count..phone_cap (30). On the 81x81 map that is 39 -> 30. per_week() = ceil((max - start) / (weeks_to_max - 1))
+  = +4 a week with weeks_to_max = 6. So hunts have 10, 14, 18, 22, 26, 30, 30... Change MAP_RADIUS and the numbers follow.
+  phone_cap is the safety limit because during a hunt every employee walks in towards you and gets loaded.
+
+- GLASS WINDOWS (gamedata.gd, build_system.gd, stats.gd, main.gd): new piece "glass_window", known from the start (START_KNOWN).
+  Cost: glass 2, nails 1. GLASS is a new material (stats.mats.glass, shown as "Glass" in the HUD and the bag): dismantling a
+  mirror now gives glass 2 (plus wood 1, screws 1 as before). Aim at a WINDOW WALL (middle, left or right hole) and the pane
+  snaps into the 1.2 x 1.2 m hole; anywhere else the ghost is red and the hint says to aim at a window wall. The pane is see-through
+  (alpha 0.28) but solid, so nothing walks through it. Remove (X) gives back half the materials (glass 1, nails 1).
+  The build ghost scale is reset after a door, so other pieces no longer inherit the door's size.
+- FOOD ON THE FLOOR (decor.gd, world_gen.gd): Bag > Put down now works on the bare floor, display platforms, floors you built and any
+  other upward-facing surface, as well as tables, shelves and open fridges. Floor food is remembered per chunk (world_gen.gd decor,
+  key chunk_x_y, apply_decor(root) in _build_chunk). Food on a piece you built goes back to your bag when you remove that piece.
+  Death clears it all. Furniture placement is unchanged.
+
+- FREE BUILDING (build_system.gd): floors, half floors, ceilings and walls (incl. window / door walls) no longer snap to a world grid.
+  With nothing of yours within SNAP_RANGE (7 m) the piece goes exactly where you aim, resting on the surface under the crosshair, turned
+  the way you look (15 degree steps; R turns it a quarter). Once you have built something, every new floor / ceiling / wall within
+  SNAP_RANGE snaps to the grid of the nearest piece you built (that piece's position and direction, cells of 4 m, edges, 3 m levels), so a build
+  stays neat. To start a second, separate build, aim more than 7 m from the first. The status line says "free" or "snapped to your build".
+  Doors and glass windows still fit into their holes; furniture is unchanged. Mall furniture is not part of the grid.
+
+- GREEN TEXT BUTTONS (main.gd): every text button now has the build bar / bag look (dark green glass, green frame, green text):
+  Use / Grab / Dismantle / Lock / Sleep (bottom right), Place / Rotate / < / > / Remove (build bar), Put here / Rotate (put-down row)
+  and the Start button. _green_btn() builds one, _style_green() restyles an existing Button. Build / Bag / Run / Jump stay picture buttons.
