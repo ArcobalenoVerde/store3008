@@ -4,6 +4,8 @@ Changes on top of v22:
 - build_system.gd _frames_near: quarter_floor loop variables renamed qx / qz (sx / sz clashed with  var sz  and the script did not compile, so Build / Grab / Dismantle / Eat did nothing).
 - Dismantling now shows ONE notification: the card top right, in green (the old red message in the middle is gone). The card also carries the learn progress / food / plant info.
 - UI overlap fixes (1280x720 layout): the day / compass block is narrower (480) so it clears the HUD on the left and the Bag / Markers panel on the right; the HUD text is smaller, wraps inside the left column and the health / hunger / thirst / sleep bars sit right under it; the red message moved under the compass (it was on top of it) and wraps; the aim prompt wraps and is narrower; the green dismantle card has a fixed width, and drops below the compass while the Bag or Markers panel is open.
+- All messages (picked up, aim at furniture, lock, eat, hunt...) are now the same green card top right as the dismantle one (main.gd _toast -> _show_card, max 4 at once); the red centre message is gone.
+- Warehouse plot in the middle of the map: warehouse.gd (long steel racks with diamond-plate decks on 3 levels, pallets / heavy boxes you can grab or dismantle, cardboard stacks, ladders, a ramp per row up to the first deck, a crossing gap every 24 m, yellow aisle lines). world_gen.gd WAREHOUSE_RADIUS = 1 (3x3 chunks = 72 m); 2 = 120 m, 0 = off.
 - "created by Verde" intro is back: menu.gd _show_intro shows splash.png for 3 seconds (fade in 0.5, hold 2, fade out 0.5) before the name screen / main menu.
 
 STORE 3008 - PROTOTYPE v22 (Godot 4.3+)

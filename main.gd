@@ -402,6 +402,7 @@ func _make_ui() -> void:
     toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     toast_label.add_theme_font_size_override("font_size", 26)
     toast_label.modulate = Color(1, 0.45, 0.4)
+    toast_label.visible = false   # messages are green cards now (see _show_card)
     layer.add_child(toast_label)
     toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
     toast_label.position.y += 190 + sm_t   # right under the day / compass block, not on top of it
@@ -1024,12 +1025,22 @@ func _on_gained(piece: String, mats: Dictionary, extra: String = "") -> void:
     for k in mats:
         if int(mats[k]) > 0:
             parts.append("+%d %s" % [int(mats[k]), k])
+    var text: String = "%s\n%s" % [piece.capitalize(), "  ".join(parts)]
+    if extra != "":
+        text += "\n" + extra
+    _show_card(text)
+
+# Every message (picked up, aim at furniture, locked, ate...) is the same green card, top right.
+func _toast(msg: String) -> void:
+    if msg.strip_edges() == "":
+        return
+    _show_card(msg)
+
+func _show_card(text: String) -> void:
     var card = PanelContainer.new()
     card.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var l = Label.new()
-    l.text = "%s\n%s" % [piece.capitalize(), "  ".join(parts)]
-    if extra != "":
-        l.text += "\n" + extra
+    l.text = text
     l.add_theme_font_size_override("font_size", 22)
     l.add_theme_color_override("font_color", GREEN)
     l.custom_minimum_size = Vector2(300, 0)
@@ -1041,15 +1052,16 @@ func _on_gained(piece: String, mats: Dictionary, extra: String = "") -> void:
     gain_box.offset_left = gain_box.offset_right
     gain_box.offset_top = (190.0 if panel_open else 90.0) + sm_t   # beside the Bag it would run into the compass
     gain_box.offset_bottom = gain_box.offset_top
+    # At most 4 cards at once: the oldest goes first, so they never pile down the screen.
+    while gain_box.get_child_count() >= 4:
+        var old = gain_box.get_child(0)
+        gain_box.remove_child(old)
+        old.queue_free()
     gain_box.add_child(card)
     var tw = card.create_tween()
     tw.tween_interval(2.6)
     tw.tween_property(card, "modulate:a", 0.0, 0.5)
     tw.tween_callback(card.queue_free)
-
-func _toast(msg: String) -> void:
-    toast_label.text = msg
-    toast_t = 3.0
 
 func _ray_target():
     var cam: Camera3D = player.cam

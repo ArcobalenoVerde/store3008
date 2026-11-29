@@ -24,6 +24,10 @@ const KEEP_OUT := []
 const CAFE := preload("res://cafeteria.gd")
 const CAFETERIA_COUNT := 160  # cafeterias per map (scaled with the map area), at random chunks (see new_map)
 const CAFETERIA_EXTRA_CHANCE := 0.0
+# The warehouse plot (long steel racks, see warehouse.gd) fills the chunks around the middle of the map:
+# 1 = 3x3 chunks = 72 x 72 m, 2 = 5x5 chunks = 120 x 120 m, 0 = none.
+const WAREHOUSE := preload("res://warehouse.gd")
+const WAREHOUSE_RADIUS := 1
 const PAD := 1.2             # display floor margin around each furniture set
 
 const ZONES := ["living", "bedroom", "lawn", "garden", "kitchen", "bathroom", "playroom", "office", "library", "greenhouse", "bar", "storage"]
@@ -439,6 +443,14 @@ func _build_chunk(c: Vector2i) -> void:
     _edge_walls(root, c)
     apply_decor(root)   # food the player left on the floor of this chunk
 
+    if is_warehouse(c):
+        var wh = WAREHOUSE.new()
+        wh.store = self
+        wh.chunk = c
+        wh.east_edge = (c.x == WAREHOUSE_RADIUS)
+        root.add_child(wh)
+        return
+
     if is_cafeteria(c):
         var cafe = CAFE.new()
         cafe.store = self
@@ -498,6 +510,9 @@ func _edge_walls(root: Node3D, c: Vector2i) -> void:
         _solid(root, Vector3(CHUNK, 6.0, 0.5), Vector3(0, 3.0, e), WALL_COLOR)
     if c.y == -MAP_RADIUS:
         _solid(root, Vector3(CHUNK, 6.0, 0.5), Vector3(0, 3.0, -e), WALL_COLOR)
+
+func is_warehouse(c: Vector2i) -> bool:
+    return WAREHOUSE_RADIUS > 0 and maxi(absi(c.x), absi(c.y)) <= WAREHOUSE_RADIUS
 
 func is_cafeteria(c: Vector2i) -> bool:
     if c in cafe_chunks:
