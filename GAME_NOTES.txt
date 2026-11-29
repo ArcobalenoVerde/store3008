@@ -350,3 +350,23 @@ PC keys: WASD, mouse, Shift, Space, Esc frees mouse. B build, Q next, R rotate, 
 - GREEN TEXT BUTTONS (main.gd): every text button now has the build bar / bag look (dark green glass, green frame, green text):
   Use / Grab / Dismantle / Lock / Sleep (bottom right), Place / Rotate / < / > / Remove (build bar), Put here / Rotate (put-down row)
   and the Start button. _green_btn() builds one, _style_green() restyles an existing Button. Build / Bag / Run / Jump stay picture buttons.
+
+- GLASS TABLE (gamedata.gd, world_gen.gd): new piece "glass_table", same size as the wood table (1.6 x 0.8 x 0.9). See-through glass top
+  (alpha 0.3, own material _glass_vertex_mat) on four slim metal legs. It appears in the LIVING ROOM group (living sets 1 and 2, 50-55% chance each)
+  and sometimes carries food like the other tables. Build cost: glass 3, screws 4, nails 2 (glass comes from dismantling mirrors or other glass
+  tables). Dismantling gives glass 2, screws 2, nails 1. Dismantle 4 to learn its schematic.
+- HUNT DAY vs NIGHT (hunt.gd, employee.gd, sfx.gd, main.gd):
+  NORMAL NIGHT: employees chase you only when they SEE you (clear line of sight within SIGHT_RANGE = 22 m, employee.gd). They run to where they last
+  saw you and give up LOSE_TIME = 4 s after losing sight, then wander again. The far ones do NOT walk toward you, so nobody swarms you.
+  HUNT DAY (day 5, from that morning until the next morning, so its night too): SWARM. Every employee chases you wherever you are, and the unloaded
+  (parked) ones creep toward you out of sight (hunt.swarm). hunt.gd now sets e.hunting / e.swarm; employee.gd works out e.chasing itself.
+  Only chasing employees speak (your employee voice mp3). Tune SIGHT_RANGE, LOSE_TIME in employee.gd.
+
+- HUNT NOW ONLY AT NIGHT (hunt.gd, sfx.gd, main.gd): the swarm is the NIGHT of day 5 only (hunt.swarm = hunt day AND night). The day-5 daytime is a
+  normal day: employees wander, the day_5 music plays, and the banner says "HUNT TONIGHT: N employees". At nightfall of day 5 everyone swarms you
+  until the morning. Normal nights are unchanged (chase only what they see).
+
+- BLOOD NIGHT (sfx.gd, main.gd, sounds/blood_night.mp3): the hunt day's swarm night is now called BLOOD NIGHT everywhere in the game (toast, banner,
+  countdown "Blood Night in 2 days: 14 employees"). It plays its own music, sounds/blood_night.mp3 (Blood Night Theme), which LOOPS like the other
+  music (stream loop + restart when it ends) until the morning. Normal nights still play hunt_start (Night Theme). If blood_night is missing,
+  hunt_start plays on Blood Night.

@@ -57,11 +57,11 @@ const PLANT_CHANCE_DEFAULT := 0.3
 # also rotated at random so no two rooms look the same.
 const SETS := {
     "living": [
-        [["rug", 0, 0, 0, 1.0], ["sofa", 0, -1.9, 0, 1.0], ["coffee_table", 0, 0, 0, 1.0],
+        [["rug", 0, 0, 0, 1.0], ["sofa", 0, -1.9, 0, 1.0], ["coffee_table", 0, 0, 0, 1.0], ["glass_table", 2.9, 2.0, 0, 0.5],
          ["tv_stand", 0, 2.3, 2, 1.0], ["armchair", -2.3, 0.2, 1, 0.7], ["armchair", 2.3, 0.2, 3, 0.7],
          ["lamp", -1.9, -2.3, 0, 0.8], ["shelf", 2.8, -2.4, 0, 0.7], ["tall_plant", -3.0, 1.9, 0, 0.5]],
         [["rug", 0, 0, 0, 1.0], ["sofa", 0, -1.6, 0, 1.0], ["coffee_table", 0, 0.2, 0, 1.0],
-         ["armchair", -2.2, 0, 1, 1.0], ["armchair", 2.2, 0, 3, 0.8], ["shelf", -1.0, 2.6, 2, 1.0],
+         ["armchair", -2.2, 0, 1, 1.0], ["armchair", 2.2, 0, 3, 0.8], ["glass_table", 2.7, 2.3, 0, 0.55], ["shelf", -1.0, 2.6, 2, 1.0],
          ["shelf", 0.6, 2.6, 2, 0.8], ["lamp", 2.4, -2.0, 0, 1.0], ["footstool", 0.0, 1.5, 0, 0.6]],
         [["rug", 0.5, 0.3, 0, 1.0], ["corner_sofa", 0, 0, 0, 1.0], ["coffee_table", 0.75, 0.9, 0, 1.0],
          ["tv_stand", 0.6, 3.0, 2, 1.0], ["lamp", -2.0, -1.4, 0, 0.8], ["tall_plant", 2.2, -1.4, 0, 0.7],
@@ -194,6 +194,7 @@ const TOPS := {
     "living": {
         "coffee_table": {"chance": 0.65, "spots": [Vector3(-0.28, 0.2, 0.0), Vector3(0.28, 0.2, 0.05)]},
         "shelf": {"chance": 0.35, "spots": [Vector3(-0.4, 0.02, 0.0), Vector3(0.4, 0.02, 0.0), Vector3(0.0, 0.52, 0.0), Vector3(-0.45, -0.48, 0.0), Vector3(0.45, 0.52, 0.0)]},
+        "glass_table": {"chance": 0.5, "spots": [Vector3(-0.35, 0.4, 0.0), Vector3(0.35, 0.4, 0.05)]},
         "sofa": {"chance": 0.25, "spots": [Vector3(0.45, 0.07, 0.12)]},
         "armchair": {"chance": 0.2, "spots": [Vector3(0.0, 0.07, 0.1)]},
     },

@@ -1,11 +1,18 @@
 extends Node3D
 # Employees live on the map all the time. They are placed once around the whole (fixed size) map
-# and then stay put: they never pop up next to you. They only CHASE and hit you at night and on
-# hunt days (day 5 of every 7-day week, see day_night.gd); the rest of the time they wander.
+# and then stay put: they never pop up next to you.
+#
+#   DAY (normal)    : they wander harmlessly.
+#   NIGHT (normal)  : they chase and hit you, but ONLY the ones that see you (line of sight, see
+#                     SIGHT_RANGE / LOSE_TIME in employee.gd). They do not come looking for you:
+#                     nobody swarms you, and the ones far away just keep wandering.
+#   HUNT NIGHT (the night of day 5 of every 7-day week, see day_night.gd): EVERY employee walks
+#                     at you and keeps chasing, wherever you hide, until the morning. This is the
+#                     swarm. The day-5 daytime is a normal day (its day_5 music plays).
 #
 # The mall around you is loaded in chunks. An employee whose chunk is not loaded is "parked"
-# (hidden, frozen). While a hunt is on, parked employees keep walking towards you out of sight,
-# so they arrive at the edge of the loaded area in the fog, like the furniture does.
+# (hidden, frozen). While the SWARM is on (hunt day only), parked employees keep walking towards you
+# out of sight, so they arrive at the edge of the loaded area in the fog, like the furniture does.
 # Tune everything with the variables below.
 
 const EMPLOYEE := preload("res://employee.gd")
@@ -18,15 +25,16 @@ signal hunt_ended
 @export var phone_cap := 30              # hard ceiling for phones: during a hunt they all converge on you
 @export var weeks_to_max := 6            # the count climbs from start_count to the max over this many weeks
 @export var spawn_far := 45.0            # employees are placed at least this far from you (metres)
-@export var hunt_on_hunt_day := true     # chase you all day on the hunt day
-@export var hunt_at_night := true        # chase you every night
-@export var parked_speed := 14.0         # how fast parked (unloaded, unseen) employees close in during a hunt: the map is big
+@export var hunt_on_hunt_day := true     # the night of the hunt day is a swarm: everybody walks at you until morning
+@export var hunt_at_night := true        # every night, employees chase you when they see you (no swarm)
+@export var parked_speed := 14.0         # how fast parked (unloaded, unseen) employees close in during the swarm: the map is big
 
 var clock
 var player
 var stats
 var store            # world_gen.gd: gives the map size and which chunks are loaded
-var active = false
+var active = false     # night or hunt day: the hunting music plays, employees may chase
+var swarm = false      # night of the hunt day only: every employee converges on you
 var started = false
 var employees: Array = []
 
@@ -52,8 +60,10 @@ func count_now() -> int:
 func _process(delta: float) -> void:
     if clock == null or player == null or store == null or not started:
         return
-    # `active` = they are chasing you right now (night, or hunt day). Otherwise they just wander.
-    var want: bool = (clock.is_hunt_day() and hunt_on_hunt_day) or (clock.is_night and hunt_at_night)
+    # `swarm` = night of the hunt day: all of them come for you. `active` = any night: they chase what they
+    # see (on a normal night) or everything (swarm). Otherwise they just wander.
+    swarm = clock.is_hunt_day() and clock.is_night and hunt_on_hunt_day
+    var want: bool = swarm or (clock.is_night and hunt_at_night)
     if want != active:
         active = want
         if active:
@@ -64,7 +74,8 @@ func _process(delta: float) -> void:
     while employees.size() < count_now():
         _spawn_one()
     for e in employees:
-        e.chasing = active
+        e.hunting = active    # employee.gd works out for itself whether it is chasing right now
+        e.swarm = swarm
         _update_employee(e, delta)
 
 # Called by main.gd once the player has been put on the map (and after every death):
@@ -109,8 +120,8 @@ func _update_employee(e, delta: float) -> void:
             e.set_meta("state", "settling")   # the chunk just loaded: give its furniture a moment to exist
             e.set_meta("settle", 0.2)
             e.global_position.y = 0.05
-        elif active:
-            _creep(e, delta)
+        elif swarm:
+            _creep(e, delta)      # only on the hunt night: on a normal night the far ones stay where they are
     elif state == "settling":
         var t = float(e.get_meta("settle", 0.0)) - delta
         e.set_meta("settle", t)
@@ -126,7 +137,7 @@ func _update_employee(e, delta: float) -> void:
             e.global_position.y = 0.1
             e.velocity = Vector3.ZERO
 
-# Parked employees walk straight at the player (no collision, nobody can see them).
+# Parked employees walk straight at the player during the swarm (no collision, nobody can see them).
 func _creep(e, delta: float) -> void:
     var to: Vector3 = player.global_position - e.global_position
     to.y = 0.0

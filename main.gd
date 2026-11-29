@@ -290,7 +290,11 @@ func _make_hunt() -> void:
     hunt.player = player
     hunt.stats = stats
     add_child(hunt)
-    hunt.hunt_started.connect(func(): _toast("Week %d: %d employees are hunting you!" % [clock.week(), hunt.count_now()]))
+    hunt.hunt_started.connect(func():
+        if hunt.swarm:
+            _toast("BLOOD NIGHT! Week %d: %d employees are hunting you!" % [clock.week(), hunt.count_now()])
+        else:
+            _toast("Night falls: employees chase you if they see you."))
     hunt.hunt_ended.connect(func(): _toast("The employees went back to work."))
 
 func _make_store() -> void:
@@ -749,16 +753,19 @@ func _update_day_ui() -> void:
         if n == wd:
             c = Color(1.0, 0.2, 0.2) if n == clock.hunt_day else Color(1.0, 0.85, 0.3)   # today
         day_pips[i].color = c
-    if clock.is_hunt_day():
-        day_note.text = "%d EMPLOYEES ARE HUNTING YOU" % hunt.count_now()
+    if clock.is_hunt_day() and clock.is_night:
+        day_note.text = "BLOOD NIGHT: %d EMPLOYEES ARE HUNTING YOU" % hunt.count_now()
         day_note.add_theme_color_override("font_color", Color(1, 0.3, 0.3))
+    elif clock.is_hunt_day():
+        day_note.text = "BLOOD NIGHT TONIGHT: %d employees" % hunt.count_now()
+        day_note.add_theme_color_override("font_color", Color(1, 0.6, 0.3))
     elif clock.is_night:
-        day_note.text = "NIGHT: the employees are hunting you"
+        day_note.text = "NIGHT: employees chase you if they see you"
         day_note.add_theme_color_override("font_color", Color(1, 0.3, 0.3))
     else:
         var n: int = clock.days_until_hunt()
         var next_week: int = clock.week() + (0 if wd <= clock.hunt_day else 1)
-        day_note.text = "Hunt %s: %d employees" % ["tomorrow" if n == 1 else "in %d days" % n, hunt.count_for_week(next_week)]
+        day_note.text = "Blood Night %s: %d employees" % ["tomorrow" if n == 1 else "in %d days" % n, hunt.count_for_week(next_week)]
         day_note.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
 
 # The bag: a grid of squares in the same green look as the build bar (5 across, at least 7 rows

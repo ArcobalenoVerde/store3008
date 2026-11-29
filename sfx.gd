@@ -7,8 +7,9 @@ extends Node
 #   morning           fallback for any day that has no day_N file
 #                     (on the hunt day the hunt music plays instead of the day music)
 #   night             night falls (the lights die)
-#   hunt_start        the hunt (night) music: it LOOPS for the whole hunt, i.e. until the morning
-#                     (every night and all through the hunt day)
+#   hunt_start        the hunt (night) music: it LOOPS for the whole night, i.e. until the morning (every normal night)
+#   blood_night       the BLOOD NIGHT music (the swarm night of day 5): LOOPS until the morning. If the file is missing,
+#                     hunt_start plays instead
 #   employee          your mp3: an employee "talks" to you. Plays from the nearest hunting employee's position (3D sound),
 #                     whenever one is within NEAR_RANGE metres, then waits TALK_GAP seconds before the next time
 #   hit               an employee gets you
@@ -16,7 +17,7 @@ extends Node
 
 const FOLDER := "res://sounds/"
 const EXTS := ["ogg", "wav", "mp3"]
-const NAMES := ["day_1", "day_2", "day_3", "day_4", "day_5", "day_6", "day_7", "morning", "night", "hunt_start", "hit", "hunt_end"]
+const NAMES := ["day_1", "day_2", "day_3", "day_4", "day_5", "day_6", "day_7", "morning", "night", "hunt_start", "blood_night", "hit", "hunt_end"]
 const NEAR_RANGE := 22.0           # an employee starts talking when it is this close (metres)
 const TALK_GAP := Vector2(4.0, 9.0) # random pause (seconds) between the end of one line and the next
 const TALK_DB := 0.0               # loudness of the employee voice (dB)
@@ -83,7 +84,7 @@ func play(key: String, pitch: float = 1.0, db: float = 0.0) -> void:
     p.play()
 
 func _is_music(key: String) -> bool:
-    return key.begins_with("day_") or key == "morning" or key == "hunt_start"
+    return key.begins_with("day_") or key == "morning" or key == "hunt_start" or key == "blood_night"
 
 # Play one piece of music (any other music stops). Calling it again for the same music does nothing.
 func _music(key: String) -> void:
@@ -108,22 +109,23 @@ func _restart(key: String) -> void:
 
 # Night falls: the day music stops (the hunt music takes over a moment later, see _on_hunt_start).
 func _on_night() -> void:
-    if hunt != null and hunt.active and players.has("hunt_start"):
-        _music("hunt_start")   # the hunt day runs straight into the night: keep the hunt music going
-    else:
-        _stop_music()
+    _stop_music()
     play("night")
 
-# The hunt begins (every night, and on the hunt day): the hunt music loops until the hunt is over.
+# The hunt begins (every night): the hunt music loops until the morning. On Blood Night (the swarm) the
+# Blood Night music loops instead.
 func _on_hunt_start() -> void:
-    _music("hunt_start")
+    if hunt != null and hunt.swarm and players.has("blood_night"):
+        _music("blood_night")
+    else:
+        _music("hunt_start")
 
 # The hunt is over: the hunt music stops, then the hunt_end sound (if you have one) plays.
 func _on_hunt_end() -> void:
     if skip_hunt_end:
         skip_hunt_end = false
         return
-    if current == "hunt_start":
+    if current == "hunt_start" or current == "blood_night":
         _stop_music()
     play("hunt_end")
 
@@ -140,11 +142,8 @@ func reset_audio() -> void:
         _on_day()
 
 # Morning: that day's music (or the shared "morning" music) loops until night.
-# On the hunt day the hunt music keeps playing instead.
+# The hunt day (day 5) plays its own day_5 music like any other day: the hunt only starts at night.
 func _on_day() -> void:
-    if clock.is_hunt_day() and players.has("hunt_start"):
-        _music("hunt_start")
-        return
     var key = "day_%d" % clock.week_day()
     if not players.has(key):
         key = "morning"
@@ -166,7 +165,7 @@ func _process(delta: float) -> void:
     var best = 999.0
     var nearest = null
     for e in get_tree().get_nodes_in_group("employees"):
-        if is_instance_valid(e) and e.visible:
+        if is_instance_valid(e) and e.visible and bool(e.get("chasing")):
             var d = e.global_position.distance_to(player.global_position)
             if d < best:
                 best = d

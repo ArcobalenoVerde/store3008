@@ -7,7 +7,7 @@ const ORDER := [
     "sofa", "short_couch", "corner_sofa", "armchair", "beanbag", "footstool", "coffee_table", "tv_stand", "tv", "box_tv",
     "rug", "long_rug", "shelf", "bookshelf", "small_bookshelf", "lamp", "table_lamp", "lantern", "worklight", "mirror",
     "bed", "queen_bed", "bunk_bed", "nightstand", "wardrobe", "mannequin",
-    "counter", "fridge", "stove", "microwave", "toaster", "table", "chair", "cafe_table", "cafe_chair",
+    "counter", "fridge", "stove", "microwave", "toaster", "table", "glass_table", "chair", "cafe_table", "cafe_chair",
     "office_desk", "office_chair", "bar_table", "bar_chair", "bar_stool", "stool",
     "bathtub", "toilet", "sink",
     "bench", "small_bench", "lawn_chair", "parasol_table", "picnic_table", "grill", "wooden_fence",
@@ -66,7 +66,7 @@ const SIZE := {
     "bathtub": Vector3(1.7, 0.6, 0.8), "toilet": Vector3(0.5, 0.8, 0.7), "sink": Vector3(0.7, 0.9, 0.5),
     "toy_box": Vector3(0.9, 0.55, 0.5), "kids_table": Vector3(0.9, 0.5, 0.9), "kids_chair": Vector3(0.35, 0.5, 0.35),
     "blocks": Vector3(0.6, 0.6, 0.6), "playmat": Vector3(2.0, 0.02, 2.0),
-    "cafe_table": Vector3(2.4, 0.8, 0.8), "cafe_chair": Vector3(0.45, 0.85, 0.45),
+    "cafe_table": Vector3(2.4, 0.8, 0.8), "glass_table": Vector3(1.6, 0.8, 0.9), "cafe_chair": Vector3(0.45, 0.85, 0.45),
     "pot": Vector3(0.4, 0.4, 0.4),
     "small_planter": Vector3(0.9, 0.3, 0.32),
     "stool": Vector3(0.4, 0.6, 0.4),
@@ -202,6 +202,7 @@ const COST := {
     "glass_window": {"glass": 2, "nails": 1},   # glass comes from dismantling mirrors
     "shelf": {"wood": 4, "nails": 6, "screws": 4},
     "table": {"wood": 3, "nails": 4, "screws": 3},
+    "glass_table": {"glass": 3, "screws": 4, "nails": 2},   # glass comes from dismantling mirrors / other glass tables
     "chair": {"wood": 2, "nails": 3, "screws": 2},
     "pallet": {"wood": 3, "nails": 5},
     "bed": {"wood": 4, "nails": 4, "screws": 4, "fabric": 3},
@@ -275,6 +276,7 @@ const COST := {
 const YIELD := {
     "shelf": {"wood": 3, "nails": 4, "screws": 3},
     "table": {"wood": 2, "nails": 3, "screws": 2},
+    "glass_table": {"glass": 2, "screws": 2, "nails": 1},
     "chair": {"wood": 1, "nails": 2, "screws": 2},
     "pallet": {"wood": 2, "nails": 4},
     "bed": {"wood": 3, "nails": 3, "screws": 3, "fabric": 2},
@@ -363,6 +365,15 @@ const PARTS := {
         [Vector3(0.06, 0.74, 0.06), Vector3(0.72, 0, -0.38), DARK],
         [Vector3(0.06, 0.74, 0.06), Vector3(-0.72, 0, 0.38), DARK],
         [Vector3(0.06, 0.74, 0.06), Vector3(0.72, 0, 0.38), DARK],
+    ],
+    "glass_table": [
+        [Vector3(1.6, 0.04, 0.9), Vector3(0, 0.38, 0), Color(0.7, 0.88, 1.0, 0.3)],
+        [Vector3(0.05, 0.74, 0.05), Vector3(-0.74, 0, -0.39), METAL],
+        [Vector3(0.05, 0.74, 0.05), Vector3(0.74, 0, -0.39), METAL],
+        [Vector3(0.05, 0.74, 0.05), Vector3(-0.74, 0, 0.39), METAL],
+        [Vector3(0.05, 0.74, 0.05), Vector3(0.74, 0, 0.39), METAL],
+        [Vector3(1.5, 0.03, 0.04), Vector3(0, 0.33, -0.39), METAL],
+        [Vector3(1.5, 0.03, 0.04), Vector3(0, 0.33, 0.39), METAL],
     ],
     "chair": [
         [Vector3(0.5, 0.05, 0.5), Vector3(0, 0, 0), WOOD],
@@ -1139,6 +1150,7 @@ const FRIDGE_SHELVES := [0.56, 0.21, -0.14, -0.49, -0.86]
 const LEARN := {
     "shelf": 5,
     "table": 4,
+    "glass_table": 4,
     "chair": 2,
     "pallet": 3,
     "bed": 6,
@@ -1226,6 +1238,7 @@ static func learn_needed(piece: String) -> int:
 
 static var _mesh_cache := {}
 static var _piece_mat: StandardMaterial3D
+static var _glass_piece_mat: StandardMaterial3D
 
 static func text_of(d: Dictionary) -> String:
     var out = PackedStringArray()
@@ -1299,6 +1312,16 @@ static func _merge_parts(key: String, parts: Array) -> ArrayMesh:
 
 static func _merged(piece: String) -> ArrayMesh:
     return _merge_parts(piece, PARTS[piece])
+
+# Same as _vertex_mat but the vertex alpha counts: the glass table top is see-through, its metal legs are solid.
+static func _glass_vertex_mat() -> StandardMaterial3D:
+    if _glass_piece_mat == null:
+        _glass_piece_mat = StandardMaterial3D.new()
+        _glass_piece_mat.vertex_color_use_as_albedo = true
+        _glass_piece_mat.vertex_color_is_srgb = true
+        _glass_piece_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        _glass_piece_mat.roughness = 0.05
+    return _glass_piece_mat
 
 static func _vertex_mat() -> StandardMaterial3D:
     if _piece_mat == null:
@@ -1656,7 +1679,7 @@ static func make_piece(piece: String) -> StaticBody3D:
     if PARTS.has(piece):
         var mi = MeshInstance3D.new()
         mi.mesh = _merged(piece)
-        mi.material_override = _vertex_mat()
+        mi.material_override = _glass_vertex_mat() if piece == "glass_table" else _vertex_mat()
         body.add_child(mi)
         body.set_meta("furn", piece)
         if SEAT.has(piece):

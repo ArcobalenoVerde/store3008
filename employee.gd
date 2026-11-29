@@ -1,6 +1,10 @@
 extends CharacterBody3D
-# A store employee. Wanders about harmlessly; when `chasing` is on (night / hunt day, set by
-# hunt.gd) it walks at the player and hurts them on contact.
+# A store employee. Wanders about harmlessly. hunt.gd sets `hunting` (it is night or hunt day) and
+# `swarm` (it is the night of the hunt day). From those this script works out `chasing`:
+#   - swarm: always chasing, straight at you wherever you are.
+#   - normal night: chasing only after it SEES you (clear line, within SIGHT_RANGE). It runs to where it
+#     last saw you and gives up LOSE_TIME seconds after losing sight of you, then goes back to wandering.
+# While chasing it hurts the player on contact.
 # Employees can't be killed and can't damage furniture; you survive them by building.
 #
 # Collision: layer 4 (own layer, so the player and the build ray never bump into it),
@@ -21,11 +25,19 @@ const HIT_DAMAGE := 18.0
 const HIT_COOLDOWN := 1.0
 const PROBE := 0.9             # how far ahead to look for something in the way (metres)
 const STEER_EVERY := 0.1       # seconds between obstacle checks
+const SIGHT_RANGE := 22.0      # normal night: how far an employee can see you (metres)
+const LOSE_TIME := 4.0         # normal night: seconds it keeps chasing (to where it last saw you) after losing sight
+const LOOK_EVERY := 0.2        # seconds between sight checks
 
 static var shared := {}        # meshes and materials, built once for every employee
 
 var target: Node3D
-var chasing = false           # set by hunt.gd
+var hunting = false           # set by hunt.gd: it is night
+var swarm = false             # set by hunt.gd: it is the hunt night, everybody comes for you
+var chasing = false           # worked out below from hunting / swarm / sight
+var lose_t = 0.0              # normal night: time left before it gives up
+var look_t = 0.0
+var last_seen = Vector3.ZERO  # normal night: where it last saw you
 var wander_dir = Vector3.ZERO
 var wander_t = 0.0
 var stats
@@ -46,6 +58,7 @@ func _ready() -> void:
     floor_max_angle = deg_to_rad(50.0)
     side = 1.0 if randf() < 0.5 else -1.0
     steer_t = randf() * STEER_EVERY      # spread the checks so they don't all land on one frame
+    look_t = randf() * LOOK_EVERY
     add_to_group("employees")
     var cs = CollisionShape3D.new()
     var cap = CapsuleShape3D.new()
@@ -152,6 +165,24 @@ func _can_reach() -> bool:
             return true
     return false
 
+# Can this employee see the player right now? Clear line from its eyes to the player's body or eyes,
+# within SIGHT_RANGE. Walls, closed doors, furniture and glass block the view.
+func _sees_target() -> bool:
+    var space = get_world_3d().direct_space_state
+    var from = global_position + Vector3(0, 1.6, 0)
+    var spots = [target.global_position + Vector3(0, 0.9, 0)]
+    if target.get("cam") != null:
+        spots.append(target.cam.global_position)
+    for p in spots:
+        if from.distance_to(p) > SIGHT_RANGE:
+            continue
+        var q = PhysicsRayQueryParameters3D.create(from, p)
+        q.collision_mask = 1
+        q.exclude = [get_rid(), target.get_rid()]
+        if space.intersect_ray(q).is_empty():
+            return true
+    return false
+
 func _physics_process(delta: float) -> void:
     if target == null or not is_instance_valid(target):
         return
@@ -159,8 +190,29 @@ func _physics_process(delta: float) -> void:
     var to = target.global_position - global_position
     var rise = absf(to.y)
     to.y = 0.0
-    var dist = to.length()
-    var want = to.normalized() if dist > 0.01 else Vector3.ZERO
+    var dist = to.length()      # real distance to the player (used for the hit)
+    # Work out whether we are chasing.
+    if not hunting:
+        chasing = false
+        lose_t = 0.0
+    elif swarm:
+        chasing = true
+    else:
+        look_t -= delta
+        if look_t <= 0.0:
+            look_t = LOOK_EVERY
+            if _sees_target():
+                lose_t = LOSE_TIME
+                last_seen = target.global_position
+        lose_t = maxf(0.0, lose_t - delta)
+        chasing = lose_t > 0.0
+    # Where we are heading: the player in a swarm, otherwise the spot where we last saw the player.
+    var goal = to
+    if chasing and not swarm:
+        goal = last_seen - global_position
+        goal.y = 0.0
+    var goal_dist = goal.length()
+    var want = goal.normalized() if goal_dist > 0.01 else Vector3.ZERO
     if not chasing:
         # Off duty: stroll in a random direction for a few seconds, sometimes stand still.
         wander_t -= delta
@@ -184,7 +236,7 @@ func _physics_process(delta: float) -> void:
         check_t = 0.0
         if not chasing and want != Vector3.ZERO and moved < 0.3:
             wander_t = 0.0    # walked into something: pick another direction
-        elif chasing and dist > 2.0 and moved < 0.5:
+        elif chasing and goal_dist > 2.0 and moved < 0.5:
             side = -side
             hold_dir = want.rotated(Vector3.UP, 1.7 * side)
             hold_t = 1.0
@@ -192,7 +244,7 @@ func _physics_process(delta: float) -> void:
 
     var spd = 0.0
     if chasing:
-        spd = WALK if dist > 0.9 else 0.0
+        spd = WALK if goal_dist > 0.9 else 0.0
     elif want != Vector3.ZERO:
         spd = WANDER
     velocity.x = dir.x * spd

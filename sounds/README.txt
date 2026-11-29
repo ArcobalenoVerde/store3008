@@ -6,7 +6,7 @@ Name each file exactly like this (any missing one is just skipped, add them when
   day_1  day_2  day_3  day_4  day_5  day_6  day_7
         plays each morning, one per day of the week. Day 5 is the hunt day.
   morning
-        used for any day that has no day_N file (never on the hunt day)
+        used for any day that has no day_N file 
   night
         plays when night falls
   hunt_start
@@ -26,3 +26,7 @@ Open the Godot editor once if you want to hear them in the editor.
 Volumes (dB) and the employee voice range and pause are at the top of sfx.gd.
 
   footstep_1 .. footstep_4   (used by the player) single steps, played one per stride; faster when you run
+
+  blood_night
+        the BLOOD NIGHT music (the night of day 5, when every employee swarms you). Loops until the morning.
+        If it is missing, hunt_start plays instead.
