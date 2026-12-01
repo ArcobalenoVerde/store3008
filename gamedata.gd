@@ -1139,6 +1139,19 @@ const FOOD := {
         [Vector3(0.081, 0.04, 0.081), Vector3(0, 0.045, 0), Color(0.95, 0.5, 0.4), "cyl"],
         [Vector3(0.03, 0.01, 0.015), Vector3(0.02, 0.08, 0), GREEN],
     ]},
+    # --- healing (stats.gd ITEMS "health": Use / Eat button says Heal) ---
+    # Med kit: a red case with a white cross on the lid, a grey strap at each end and a grey handle on the back edge.
+    # "label" is a flat Label3D on the lid ("FIRST AID"); the bag / build pictures are drawn from the parts only.
+    "Med kit": {"h": 0.1, "w": 0.3, "label": {"text": "FIRST AID", "pos": Vector3(0, 0.0945, 0.072), "size": 28, "pixel": 0.0005}, "parts": [
+        [Vector3(0.3, 0.09, 0.21), Vector3(0, 0.045, 0), Color(0.86, 0.13, 0.11)],
+        [Vector3(0.032, 0.092, 0.214), Vector3(-0.095, 0.046, 0), Color(0.8, 0.8, 0.82)],
+        [Vector3(0.032, 0.092, 0.214), Vector3(0.095, 0.046, 0), Color(0.8, 0.8, 0.82)],
+        [Vector3(0.1, 0.004, 0.03), Vector3(0, 0.092, -0.02), Color(0.97, 0.97, 0.97)],
+        [Vector3(0.03, 0.004, 0.1), Vector3(0, 0.092, -0.02), Color(0.97, 0.97, 0.97)],
+        [Vector3(0.1, 0.014, 0.014), Vector3(0, 0.06, -0.14), Color(0.8, 0.8, 0.82)],
+        [Vector3(0.014, 0.014, 0.04), Vector3(-0.043, 0.06, -0.122), Color(0.8, 0.8, 0.82)],
+        [Vector3(0.014, 0.014, 0.04), Vector3(0.043, 0.06, -0.122), Color(0.8, 0.8, 0.82)],
+    ]},
 }
 # What a stocked fridge holds, and the height of each shelf inside it.
 const FRIDGE_FOODS := ["Milk", "Milk", "Juice", "Soda", "Water bottle", "Cheese", "Apple", "Orange", "Pear", "Grapes", "Strawberry"]
@@ -1347,6 +1360,19 @@ static func make_food(food: String) -> StaticBody3D:
     cs.shape = bs
     cs.position.y = h * 0.5
     body.add_child(cs)
+    if def.has("label"):
+        # Printed text on top of the item (the Med kit's "FIRST AID"): a flat Label3D, readable from the front.
+        var lb: Dictionary = def["label"]
+        var l3 = Label3D.new()
+        l3.text = str(lb["text"])
+        l3.font_size = int(lb.get("size", 32))
+        l3.pixel_size = float(lb.get("pixel", 0.0005))
+        l3.position = lb["pos"]
+        l3.rotation_degrees = Vector3(-90, 0, 0)
+        l3.shaded = false
+        l3.double_sided = false
+        l3.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+        body.add_child(l3)
     return body
 
 # ---------- switches: lamps, TVs, menu screens, cafeteria lights ----------

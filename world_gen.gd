@@ -189,6 +189,8 @@ const TOP_FOODS := {
     "living": ["Pizza", "Burger", "Fries", "Pizza", "Burger"],
     "kitchen": ["Milk", "Milk", "Soda", "Soda", "Juice", "Water bottle", "Bread", "Canned beans", "Cereal", "Chips", "Apple", "Cheese",
         "Banana", "Orange", "Apple", "Pear", "Peach", "Lemon", "Grapes", "Strawberry"],
+    "bathroom": ["Med kit"],
+    "bedroom": ["Med kit"],
 }
 const TOPS := {
     "living": {
@@ -201,6 +203,13 @@ const TOPS := {
     "kitchen": {
         "counter": {"chance": 0.7, "spots": [Vector3(-0.45, 0.475, 0.0), Vector3(0.45, 0.475, 0.05)]},
         "table": {"chance": 0.6, "spots": [Vector3(-0.45, 0.4, 0.0), Vector3(0.0, 0.4, 0.15), Vector3(0.45, 0.4, -0.05)]},
+    },
+    # Med kits (healing): on bathroom shelves and bedroom nightstands.
+    "bathroom": {
+        "shelf": {"chance": 0.15, "spots": [Vector3(-0.4, 0.02, 0.0), Vector3(0.4, 0.52, 0.0), Vector3(0.0, -0.48, 0.0)]},
+    },
+    "bedroom": {
+        "nightstand": {"chance": 0.18, "spots": [Vector3(0.0, 0.275, 0.0)]},
     },
 }
 const TV_ON_CHANCE := 0.4
@@ -342,11 +351,11 @@ func restock_food() -> void:
             queue.append(c)
 
 # ---- food the player put down on mall furniture (decor.gd) ----
-func add_decor(host_uid: String, item: String, pos: Vector3, yaw: float, in_contents: bool) -> int:
+func add_decor(host_uid: String, item: String, pos: Vector3, yaw: float, in_contents: bool, rot: Vector3 = Vector3.ZERO) -> int:
     decor_n += 1
     if not decor.has(host_uid):
         decor[host_uid] = []
-    decor[host_uid].append({"id": decor_n, "item": item, "pos": pos, "yaw": yaw, "c": in_contents})
+    decor[host_uid].append({"id": decor_n, "item": item, "pos": pos, "yaw": yaw, "rot": rot, "c": in_contents})
     return decor_n
 
 # The player took an item they had put down (Grab or Eat): forget it.
@@ -377,7 +386,10 @@ func apply_decor(body: Node) -> void:
         var it = GD.make_food(str(d["item"]))
         parent.add_child(it)
         it.position = d["pos"]
-        it.rotation.y = float(d["yaw"])
+        if d.has("rot"):
+            it.rotation = d["rot"]   # turned and tilted with the rotation panel
+        else:
+            it.rotation.y = float(d["yaw"])
         it.set_meta("decor_id", int(d["id"]))
         it.set_meta("decor_host", h)
         if bool(d["c"]) and not bool(body.get_meta("open", false)):

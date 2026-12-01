@@ -1,7 +1,8 @@
 extends Control
 # A square icon button in the same green-glass look as the build bar and the bag: a dark green
 # tile, a green frame and a green picture. kind: "build" (hammer), "bag" (backpack),
-# "run" (runner), "jump" (arrow up) or "mark" (map pin). `active` lights it up (e.g. while running).
+# "run" (runner), "jump" (arrow up), "mark" (map pin) or "rotate" (circular arrow: spins the item you place).
+# `active` lights it up (e.g. while running). `repeat` makes it fire again and again while it is held down.
 # Emits `pressed` when clicked / tapped (Run and Jump are triggered from raw touch in main.gd).
 
 const GREEN := Color(0.2, 1.0, 0.5)
@@ -10,6 +11,10 @@ signal pressed
 
 var kind = "build"
 var active = false : set = _set_active
+var repeat = false        # hold the button to keep firing `pressed` (the rotate arrow)
+var _held = false
+var _hold_t = 0.0
+var _rep_t = 0.0
 
 func _set_active(v: bool) -> void:
     if v != active:
@@ -18,13 +23,36 @@ func _set_active(v: bool) -> void:
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_PASS
+    set_process(false)
 
 func _gui_input(e: InputEvent) -> void:
-    if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+    if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+        if e.pressed:
+            pressed.emit()
+            var tw = create_tween()
+            self_modulate = Color(1.7, 1.7, 1.7)
+            tw.tween_property(self, "self_modulate", Color(1, 1, 1), 0.15)
+            if repeat:
+                _held = true
+                _hold_t = 0.0
+                _rep_t = 0.0
+                set_process(true)
+        else:
+            _held = false
+
+# Held down: after a short pause keep firing about 14 times a second (the item keeps spinning).
+func _process(d: float) -> void:
+    if not _held or not is_visible_in_tree():
+        _held = false
+        set_process(false)
+        return
+    _hold_t += d
+    if _hold_t < 0.4:
+        return
+    _rep_t += d
+    if _rep_t >= 0.07:
+        _rep_t = 0.0
         pressed.emit()
-        var tw = create_tween()
-        self_modulate = Color(1.7, 1.7, 1.7)
-        tw.tween_property(self, "self_modulate", Color(1, 1, 1), 0.15)
 
 func _draw() -> void:
     var frame = Rect2(Vector2(2, 2), size - Vector2(4, 4))
@@ -70,6 +98,16 @@ func _draw() -> void:
                 c + Vector2(0.28, 0.5) * u, c + Vector2(-0.28, 0.5) * u, c + Vector2(-0.28, -0.15) * u,
                 c + Vector2(-0.7, -0.15) * u]), GREEN)
             draw_line(c + Vector2(-0.7, 0.88) * u, c + Vector2(0.7, 0.88) * u, GREEN, w)
+        "rotate":
+            # circular arrow (clockwise) around a little block: tap to spin the item a step, hold to keep spinning
+            var r = 0.64 * u
+            var a1 = deg_to_rad(200.0)
+            draw_arc(c, r, deg_to_rad(-80.0), a1, 28, GREEN, w * 1.3)
+            var ep = c + Vector2(cos(a1), sin(a1)) * r
+            var tg = Vector2(-sin(a1), cos(a1))   # the way the arrow travels
+            var nr = Vector2(cos(a1), sin(a1))    # outwards from the ring
+            draw_colored_polygon(PackedVector2Array([ep + tg * 0.55 * u, ep + nr * 0.4 * u, ep - nr * 0.4 * u]), GREEN)
+            draw_rect(Rect2(c - Vector2(0.2, 0.2) * u, Vector2(0.4, 0.4) * u), GREEN)
         "mark":
             # map pin: a round head with a hole, on a point
             draw_colored_polygon(PackedVector2Array([

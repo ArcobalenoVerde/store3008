@@ -7,6 +7,7 @@ extends Node3D
 # there when the chunk is rebuilt. Items on furniture you built stay on it.
 
 const GD := preload("res://gamedata.gd")
+const SPIN := preload("res://spin.gd")
 const REACH := 5.0
 const SHELF_TIERS := {"shelf": [0.52, 0.02, -0.48, -0.96]}   # item heights inside open shelves
 
@@ -19,6 +20,7 @@ var store            # world_gen.gd, remembers items put on mall furniture
 var active = false
 var item = ""
 var rot_step = 0
+var spin = SPIN.new()   # the rotation panel (spin.gd): axis, direction and angles of the item you put down
 var ghost: MeshInstance3D
 var ghost_mat: StandardMaterial3D
 var cur_host = null          # furniture the item would stand on
@@ -41,6 +43,7 @@ func start(food: String) -> void:
     item = food
     active = true
     rot_step = 0
+    spin.reset()
     ghost.mesh = GD._merge_parts("food_" + food, GD.FOOD[food]["parts"])
 
 func stop() -> void:
@@ -57,6 +60,16 @@ func status() -> String:
 
 func rotate_item() -> void:
     rot_step = (rot_step + 1) % 4
+
+# Reset: back to the starting angle (no spin, no quarter turns).
+func reset_spin() -> void:
+    spin.reset()
+    rot_step = 0
+
+# Where the item goes, relative to what it stands on: turned by the quarter turns and the rotation panel,
+# resting on the surface (see spin.gd xform).
+func _local_xform() -> Transform3D:
+    return spin.xform(ghost.mesh.get_aabb(), rot_step * PI / 2.0, cur_local)
 
 # Ray from the camera that sees through food items (so you can put things next to other things).
 func _ray() -> Dictionary:
@@ -87,8 +100,7 @@ func _physics_process(_d: float) -> void:
     _aim()
     ghost.visible = cur_host != null
     if cur_host != null:
-        ghost.global_position = cur_parent.to_global(cur_local)
-        ghost.global_rotation = Vector3(0, cur_parent.global_rotation.y + rot_step * PI / 2.0, 0)
+        ghost.global_transform = cur_parent.global_transform.orthonormalized() * _local_xform()
     ghost_mat.albedo_color = Color(0.2, 1, 0.3, 0.55) if cur_valid else Color(1, 0.2, 0.2, 0.55)
 
 func _aim() -> void:
@@ -195,11 +207,10 @@ func place() -> void:
         return
     var it = GD.make_food(item)
     cur_parent.add_child(it)
-    it.position = cur_local
-    it.rotation.y = rot_step * PI / 2.0
+    it.transform = _local_xform()
     var in_contents = cur_parent != cur_host
     if cur_host.has_meta("uid") and store != null:
-        var id = store.add_decor(str(cur_host.get_meta("uid")), item, cur_local, it.rotation.y, in_contents)
+        var id = store.add_decor(str(cur_host.get_meta("uid")), item, it.position, it.rotation.y, in_contents, it.rotation)
         it.set_meta("decor_id", id)
         it.set_meta("decor_host", str(cur_host.get_meta("uid")))
     # A fridge door that is open shows items; closed fridges hide them (layer 0), so match that.

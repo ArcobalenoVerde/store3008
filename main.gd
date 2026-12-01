@@ -56,6 +56,10 @@ var build_box: HBoxContainer
 var build_note: Label
 var build_row: HBoxContainer  # Prev / Place / Rotate / Next / Remove, only while building
 var build_sig = ""
+var spin_panel: PanelContainer   # rotation panel: arrow / X Y Z / Reset, only while placing furniture or putting an item down
+var spin_label: Label
+var spin_btns: Array = []        # the X, Y and Z buttons (the selected axis is lit)
+var spin_sig = ""
 var cur_hint = ""
 var looked = null
 var sleep_origin = Vector3.ZERO
@@ -451,11 +455,14 @@ func _green_btn(text: String, w: float, h: float, cb: Callable) -> Button:
     _style_green(b)
     return b
 
-func _style_green(b: Button) -> void:
+func _style_green(b: Button, lit: bool = false) -> void:
     var st = StyleBoxFlat.new()
     st.bg_color = Color(0.02, 0.28, 0.1, 0.7)
     st.border_color = GREEN
     st.set_border_width_all(3)
+    if lit:   # a selected toggle (the axis the rotate arrow spins around)
+        st.bg_color = Color(0.08, 0.6, 0.28, 0.95)
+        st.set_border_width_all(4)
     var hot = StyleBoxFlat.new()
     hot.bg_color = Color(0.05, 0.5, 0.2, 0.85)
     hot.border_color = GREEN
@@ -541,6 +548,47 @@ func _make_buttons(layer: CanvasLayer) -> void:
     decor_row.add_child(_green_btn("Done", 130, 64, func(): decor.stop()))
     decor_row.add_child(_green_btn("Put here", 170, 64, func(): decor.place()))
     decor_row.add_child(_green_btn("Rotate", 120, 64, func(): decor.rotate_item()))
+
+    # Rotation panel, right side above Run / Jump, only while placing furniture (build bar or bag): the arrow spins it (hold to keep spinning), X / Y / Z pick the axis (tap the lit one again to
+    # reverse the direction), Reset goes back to the starting angle.
+    spin_panel = PanelContainer.new()
+    spin_panel.visible = false
+    var spb = StyleBoxFlat.new()
+    spb.bg_color = Color(0.02, 0.2, 0.08, 0.8)
+    spb.border_color = GREEN
+    spb.set_border_width_all(3)
+    spb.set_content_margin_all(10)
+    spin_panel.add_theme_stylebox_override("panel", spb)
+    layer.add_child(spin_panel)
+    _place(spin_panel, 1, 1, 1, 1, -20 - sm_r, -150 - sm_b, -20 - sm_r, -150 - sm_b)
+    spin_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+    spin_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+    var sbox = VBoxContainer.new()
+    sbox.add_theme_constant_override("separation", 6)
+    spin_panel.add_child(sbox)
+    spin_label = Label.new()
+    spin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    spin_label.add_theme_font_size_override("font_size", 18)
+    spin_label.add_theme_color_override("font_color", GREEN)
+    sbox.add_child(spin_label)
+    var srow = HBoxContainer.new()
+    srow.add_theme_constant_override("separation", 10)
+    sbox.add_child(srow)
+    var arrow = _icon_btn("rotate", 96, _spin_arrow)
+    arrow.repeat = true
+    srow.add_child(arrow)
+    var scol = VBoxContainer.new()
+    scol.add_theme_constant_override("separation", 8)
+    srow.add_child(scol)
+    var arow = HBoxContainer.new()
+    arow.add_theme_constant_override("separation", 6)
+    scol.add_child(arow)
+    for i in 3:
+        var ax = i
+        var ab = _green_btn("XYZ"[i], 62, 44, func(): _spin_axis(ax))
+        arow.add_child(ab)
+        spin_btns.append(ab)
+    scol.add_child(_green_btn("Reset", 198, 44, _spin_reset))
 
 # The build bar, in the style of the Fallout 4 workshop menu: a translucent green strip with a
 # tile for every piece you can build or place, the selected one framed with its name above it,
@@ -638,6 +686,7 @@ func _sync_build_ui() -> void:
             bag_panel.visible = false
             mark_panel.visible = false
     decor_row.visible = dec
+    _sync_spin_ui()
     var busy: bool = on or dec
     ctx_row.visible = not busy and not bag_panel.visible and not mark_panel.visible   # they would sit on top of the panel's own buttons
     main_btns["Build"].visible = not busy
@@ -652,6 +701,47 @@ func _sync_build_ui() -> void:
         build_sig = sig
         _rebuild_build_bar()
     act["Remove"].visible = builder.can_remove()
+
+# What the rotation panel turns: only the furniture you are placing (build bar or Bag > Place), so the panel
+# takes no screen space otherwise. Not floors / walls / stairs (they snap to the grid), not doors / glass panes,
+# and not food you put down (that keeps the plain Rotate button).
+func _spin_target():
+    if builder.active and builder.spin_ok():
+        return builder
+    return null
+
+func _spin_arrow() -> void:
+    var t = _spin_target()
+    if t != null:
+        t.spin.spin()
+
+func _spin_axis(a: int) -> void:
+    var t = _spin_target()
+    if t != null:
+        t.spin.set_axis(a)
+
+func _spin_reset() -> void:
+    var t = _spin_target()
+    if t != null:
+        t.reset_spin()
+
+# Show / hide the rotation panel and keep its angle text and the lit axis in step.
+func _sync_spin_ui() -> void:
+    var t = _spin_target()
+    spin_panel.visible = t != null
+    if t == null:
+        spin_sig = ""
+        return
+    var s = t.spin
+    var sig = "%d|%d|%s" % [s.axis, int(s.dir), str(s.angles)]
+    if sig == spin_sig:
+        return
+    spin_sig = sig
+    spin_label.text = s.text()
+    for i in 3:
+        var b: Button = spin_btns[i]
+        b.text = ("XYZ"[i] + (" +" if s.dir > 0.0 else " -")) if i == s.axis else "XYZ"[i]
+        _style_green(b, i == s.axis)
 
 func _use_label() -> String:
     if not cur_hint.begins_with("Use ("):
@@ -681,7 +771,7 @@ func _update_actions() -> void:
             grab_ok = true
             var food = str(looked.get_meta("item"))
             if STATS.ITEMS.has(food):
-                use_t = "Drink" if STATS.DRINKS.has(food) else "Eat"
+                use_t = STATS.verb_of(food)
         else:
             if looked.has_meta("interact"):
                 use_t = _use_label()
@@ -882,7 +972,7 @@ func _refresh_bag_actions() -> void:
         for k in fx:
             bits.append("+%d %s" % [int(fx[k]), k])
         bag_info.text = "%s x%d   %s" % [key.to_upper(), int(stats.bag.get(key, 0)), "  ".join(bits)]
-        var verb = "Drink" if STATS.DRINKS.has(key) else "Eat"
+        var verb = STATS.verb_of(key)
         bag_actions.add_child(_green_btn(verb, 110, 52, func(): stats.use_item(key)))
         bag_actions.add_child(_green_btn("Put down", 150, 52, func(): _start_decor(key)))
     elif kind == "furn":
@@ -1111,7 +1201,7 @@ func _prompt_for(c) -> String:
         return ""
     if c.has_meta("item"):
         var f = str(c.get_meta("item"))
-        return "%s - Grab or %s" % [f, "Drink" if STATS.DRINKS.has(f) else "Eat"]
+        return "%s - Grab or %s" % [f, STATS.verb_of(f)]
     var hint = ""
     if c.has_meta("interact"):
         if str(c.get_meta("interact")) == "plant":
@@ -1252,6 +1342,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
         builder.toggle_build()
     elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE and decor.active:
         decor.stop()
+    # Rotation panel on PC: T spins (hold to keep spinning), G next axis (again = reverse), V reset.
+    elif e is InputEventKey and e.pressed and e.keycode == KEY_T and _spin_target() != null:
+        _spin_arrow()
+    elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_G and _spin_target() != null:
+        _spin_target().spin.next_axis()
+    elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_V and _spin_target() != null:
+        _spin_reset()
 
 func _sleep() -> void:
     if stats.sleeping:

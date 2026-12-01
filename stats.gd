@@ -38,13 +38,23 @@ const ITEMS := {
     "Veggie medallions": {"hunger": 18.0},
     "Mashed potatoes": {"hunger": 20.0},
     "Garlic toast": {"hunger": 12.0},
+    "Med kit": {"health": 50.0},   # healing item: the Use / bag button says Heal
 }
 
 const DRINKS := ["Water bottle", "Soda", "Coffee", "Milk", "Juice"]
+const HEALING := ["Med kit"]
+
+# The button / prompt word for using an item: Heal, Drink or Eat.
+static func verb_of(item: String) -> String:
+    if HEALING.has(item):
+        return "Heal"
+    return "Drink" if DRINKS.has(item) else "Eat"
 const MASS := ["Milk", "Juice", "Cheese", "Cereal", "Fries", "Chips", "Grapes", "Bread", "Canned beans", "Mac & Cheese", "Meatballs", "Chicken tenders", "Mashed potatoes", "Veggie medallions", "Garlic toast"]
 
 # "Drank some water", "Drank a soda", "Ate an apple" ...
 static func consume_text(item: String) -> String:
+    if HEALING.has(item):
+        return "Used a %s (+%d health)" % [item.to_lower(), int(ITEMS[item].get("health", 0.0))]
     var verb = "Drank " if DRINKS.has(item) else "Ate "
     var what = item.to_lower()
     if item == "Water bottle":
@@ -123,6 +133,10 @@ func use_item(item: String) -> void:
     if not bag.has(item):
         return
     var fx: Dictionary = ITEMS[item]
+    if HEALING.has(item) and health >= 99.5:
+        notice.emit("Health is already full - keeping the %s" % item.to_lower())   # not used up
+        return
+    health = minf(100.0, health + float(fx.get("health", 0.0)))
     hunger = minf(100.0, hunger + float(fx.get("hunger", 0.0)))
     thirst = minf(100.0, thirst + float(fx.get("thirst", 0.0)))
     sleep = minf(100.0, sleep + float(fx.get("sleep", 0.0)))

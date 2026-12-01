@@ -1,3 +1,28 @@
+STORE 3008 - PROTOTYPE v23 (Godot 4.3+)
+
+NEW FILE: spin.gd (rotation state for the panel below). Copy it in with the rest.
+Changed: main.gd, build_system.gd, decor.gd, action_icon.gd, gamedata.gd, stats.gd, world_gen.gd.
+
+NEW IN v23
+- ROTATE & SWITCH AXIS panel (main.gd _make_buttons / _sync_spin_ui, spin.gd): right side, above Run / Jump, in the same green glass look.
+    Rotate arrow (circular arrow button, action_icon.gd kind "rotate")  tap = spin the item 15 degrees, hold = keep spinning.
+    X / Y / Z      pick the axis it spins around (the lit one). Tap the lit axis again to reverse the direction (the label shows X + / X -).
+    Reset          back to the starting angle (all three angles 0 and the quarter turns of Rotate undone).
+    A small line on top shows the angles: X 0 deg  Y 90 deg  Z 0 deg.
+  It shows ONLY while you place FURNITURE (build bar or Bag > Place), so it takes no screen space otherwise. It is hidden while you put
+  food down (that keeps its plain Rotate button), and for floors, walls, stairs (they snap to the grid) and doors / glass panes (they fit a hole).
+  A tilted piece turns around the middle of its height and is lifted so it rests ON what you aim at (spin.gd xform).
+  Furniture and items keep their tilt when saved, and items you put down on mall furniture or the floor keep it when the chunk is rebuilt.
+  Each new piece starts at its starting angle. The old Rotate button (quarter turn around the vertical) still works as before.
+  PC keys: T spin (hold), G next axis (again = reverse), V reset. Tune the step with STEP in spin.gd.
+  New buttons use the existing look: _green_btn / _style_green(b, lit) and action_icon.gd.
+- MED KIT (healing item). gamedata.gd FOOD "Med kit": red case, white cross, grey straps and handle, "FIRST AID" printed on the lid
+  (a flat Label3D, FOOD "label"). stats.gd ITEMS "Med kit": {"health": 50.0}, HEALING list. Aim at one: Grab or HEAL (Use button / E),
+  or Bag > tap it > Heal / Put down. At full health it is not used up ("Health is already full - keeping the med kit").
+  Where it spawns (world_gen.gd TOPS / TOP_FOODS): bathroom shelves (15% per spot) and bedroom nightstands (18%). Tune the chances there.
+  It can also be put down anywhere food can, and tilted with the panel above. stats.verb_of(item) gives Eat / Drink / Heal everywhere.
+- Not tested in the Godot editor here (no Godot in my sandbox): if something fails to parse, send me the error line.
+
 STORE 3008 - PROTOTYPE v22 FIXED (Godot 4.3+)
 
 Changes on top of v22:

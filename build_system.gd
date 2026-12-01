@@ -5,6 +5,7 @@ extends Node3D
 
 const GD := preload("res://gamedata.gd")
 const FARM := preload("res://farming.gd")
+const SPIN := preload("res://spin.gd")
 const CELL := 4.0
 const WALL_H := 3.0
 const REACH := 10.0
@@ -20,6 +21,9 @@ var names: Array = []
 var idx = 0
 var rot_step = 0
 var cur_rot = 0
+var spin = SPIN.new()    # the rotation panel (spin.gd): axis, direction and angles for furniture you place
+var _spin_piece = ""
+var cur_tag = ""         # the spin angles as text, part of the key so the same spot can hold differently turned pieces
 var ghost: MeshInstance3D
 var ghost_mat: StandardMaterial3D
 var placed = {}
@@ -105,10 +109,24 @@ func can_remove() -> bool:
 func rotate_piece() -> void:
     rot_step = (rot_step + 1) % 4
 
+# The rotation panel (arrow, X / Y / Z, Reset) is for furniture that stands free: not for floors, walls and stairs
+# (they snap to the grid) and not for doors / glass panes (they fit into a hole).
+func spin_ok() -> bool:
+    var p = current()
+    return active and p != "" and GD.PARTS.has(p) and p != "door" and p != "glass_window"
+
+# Reset: back to the starting angle (no spin, no quarter turns).
+func reset_spin() -> void:
+    spin.reset()
+    rot_step = 0
+
 func _refresh_ghost() -> void:
     var p = current()
     if p == "":
         return
+    if p != _spin_piece:
+        _spin_piece = p
+        spin.reset()   # a new piece starts at its starting angle
     # Show the real shape of the piece (tinted green / red) instead of a plain box.
     if GD.PARTS.has(p):
         ghost.mesh = GD._merged(p)
@@ -156,6 +174,7 @@ func _snap(p: Vector3, piece: String) -> Transform3D:
     cur_fit = false
     cur_free = false
     cur_rot = 0
+    cur_tag = ""
     if _is_structure(piece):
         return _snap_structure(p, piece)
     if piece == "door" and _door_hole(p) != null:
@@ -168,6 +187,10 @@ func _snap(p: Vector3, piece: String) -> Transform3D:
     var size: Vector3 = GD.SIZE[piece]
     var pos = Vector3(snappedf(p.x, 0.25), p.y + size.y / 2.0, snappedf(p.z, 0.25))
     cur_rot = rot_step
+    if spin_ok():
+        # Turned / tilted with the rotation panel: it turns around its middle and rests on what you aim at.
+        cur_tag = "%d_%d_%d" % [roundi(spin.angles.x), roundi(spin.angles.y), roundi(spin.angles.z)]
+        return spin.xform(AABB(-size * 0.5, size), rot_step * PI / 2.0, pos)
     return Transform3D(Basis(Vector3.UP, rot_step * PI / 2.0), pos)
 
 # Floors, ceilings and walls. Near something you already built (SNAP_RANGE) they use THAT piece's
@@ -365,7 +388,10 @@ func _window_hole(_p: Vector3):
 
 func _key(piece: String, t: Transform3D) -> String:
     var o = t.origin
-    return "%s|%d|%d|%d|%d" % [piece, roundi(o.x * 10), roundi(o.y * 10), roundi(o.z * 10), cur_rot]
+    var k = "%s|%d|%d|%d|%d" % [piece, roundi(o.x * 10), roundi(o.y * 10), roundi(o.z * 10), cur_rot]
+    if cur_tag != "":
+        k += "|" + cur_tag
+    return k
 
 func place() -> void:
     var piece = current()
@@ -426,7 +452,7 @@ func _collect_items(root: Node, node: Node, out: Array) -> void:
         if ch.has_meta("item"):
             var n3 = ch as Node3D
             if n3 != null:
-                out.append({"item": str(n3.get_meta("item")), "pos": n3.position, "yaw": n3.rotation.y, "c": n3.get_parent() != root})
+                out.append({"item": str(n3.get_meta("item")), "pos": n3.position, "yaw": n3.rotation.y, "rot": n3.rotation, "c": n3.get_parent() != root})
         elif ch.get_child_count() > 0:
             _collect_items(root, ch, out)
 
@@ -454,7 +480,10 @@ func from_save(arr: Array) -> void:
             var f = GD.make_food(str(it["item"]))
             parent.add_child(f)
             f.position = it["pos"]
-            f.rotation.y = float(it["yaw"])
+            if it.has("rot"):
+                f.rotation = it["rot"]   # turned and tilted with the rotation panel
+            else:
+                f.rotation.y = float(it["yaw"])
         match str(body.get_meta("interact", "")):
             "power":
                 if e.has("on"):
